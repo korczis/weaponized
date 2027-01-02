@@ -241,6 +241,19 @@ fn a_run_is_entered_when_the_case_holds_what_it_made() {
     assert_eq!(taken.record.run.as_deref(), Some("x1"));
     let kept = place.cases.bytes(&now, &taken.id).unwrap();
     assert!(String::from_utf8(kept).unwrap().contains("\"run\": \"x1\""));
+    // The last thing that needs room is the record, and when it is not written there is no run either.
+    let objects = place.objects();
+    let full = |segments| {
+        std::fs::rename(&objects, objects.with_extension("gone")).unwrap();
+        with_a_run(segments)
+    };
+    let files = [place.put("second.E01", &[2; 3000])];
+    let from = ("the client", None);
+    let told = place
+        .cases
+        .take(&place.case, &files, from, full, "test", &|| false);
+    assert!(told.err().unwrap().contains("the record was not written"));
+    assert_eq!(place.now().runs.len(), 1);
 }
 
 #[test]
