@@ -134,6 +134,9 @@ change, so to fill a very long list entry by entry takes long.
 | `groups.most_vertices` | has to be there |
 | `intake` | none |
 | `keep_jobs_days` | none |
+| `key` | none |
+| `key.env` | has to be there |
+| `key.name` | has to be there |
 | `library` | none |
 | `library.alloc` | none |
 | `library.begin` | none |
@@ -153,6 +156,9 @@ change, so to fill a very long list entry by entry takes long.
 | `local_token` | none |
 | `lookups` | `4` |
 | `max_depth` | `4` |
+| `medium` | none |
+| `medium.name` | has to be there |
+| `medium.path` | has to be there |
 | `modes.elevated` | `false` |
 | `modes.exec` | `false` |
 | `modes.introspect` | `true` |

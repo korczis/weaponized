@@ -1,0 +1,16 @@
+ewfacquire 20140817
+
+Storage media information:
+Type:					RAW image
+Media size:				4.1 MB (4194304 bytes)
+Bytes per sector:			512
+
+Acquiry started at: Jan 02, 2027 06:43:54
+This could take a while.
+
+Acquiry completed at: Jan 02, 2027 06:43:54
+
+Written: 4.0 MiB (4195620 bytes) in 0 second(s).
+MD5 hash calculated over data:		64c1e54c546f0f239dfdabcd15762a6f
+SHA256 hash calculated over data:	33c3342bacc8ffa626e4f30007ebc2fb92320a363dcd8551e634d648fe6b4926
+ewfacquire: SUCCESS

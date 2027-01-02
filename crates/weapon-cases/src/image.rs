@@ -16,7 +16,7 @@ pub const MEDIA: &str = "application/vnd.weapon.verification+json";
 pub const EWF: &[u8] = b"EVF\x09\x0d\x0a\xff\x00";
 
 /// The most places of damage that are named one by one.
-const MOST_NAMED: usize = 1000;
+pub(crate) const MOST_NAMED: usize = 1000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -114,6 +114,9 @@ pub struct Judged {
     /// The hashes that stand in the image, and those of the content as it was read.
     pub stored: Hashes,
     pub content: Hashes,
+    /// The length of the content, when the program told it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
     pub damaged_sectors: Vec<Sectors>,
     /// How many places of damage are not named.
     pub more_damage: usize,
@@ -123,7 +126,23 @@ pub struct Judged {
     pub says: String,
 }
 
-fn hash(text: &str) -> Option<String> {
+/// The number of bytes in a line such as `Read: 1.0 MiB (1048576 bytes) in 0 second(s).`, which libewf writes
+/// without the brackets for a small one.
+pub(crate) fn bytes_in(line: &str) -> Option<u64> {
+    let (before, _) = line.split_once(" bytes")?;
+    let digits = before.rsplit(|c: char| !c.is_ascii_digit());
+    digits.take(1).collect::<String>().parse().ok()
+}
+
+/// The place in a line such as `at sector(s): 3840 - 3903 number: 64`.
+pub(crate) fn sectors(line: &str) -> Option<Sectors> {
+    let mut words = line.strip_prefix("at sector(s): ")?.split_whitespace();
+    let first = words.next()?.parse().ok()?;
+    let last = words.nth(1)?.parse().ok()?;
+    Some(Sectors { first, last })
+}
+
+pub(crate) fn hash(text: &str) -> Option<String> {
     let hex = text.len() >= 32 && text.bytes().all(|b| b.is_ascii_hexdigit());
     hex.then(|| text.to_ascii_lowercase())
 }
@@ -138,6 +157,7 @@ pub fn judged(
     let (mut stored, mut content) = (Hashes::default(), Hashes::default());
     let mut damaged = Vec::new();
     let (mut refused, mut success, mut errors) = (false, false, false);
+    let mut bytes = None;
     for line in said.lines().map(str::trim) {
         let end = || line.split_whitespace().last().and_then(hash);
         refused |= line.starts_with("Unable to open EWF image");
@@ -154,13 +174,10 @@ pub fn judged(
                 hashes.sha256 = end();
             }
         }
-        let place = line.strip_prefix("at sector(s): ").and_then(|rest| {
-            let mut words = rest.split_whitespace();
-            let first = words.next()?.parse().ok()?;
-            let last = words.nth(1)?.parse().ok()?;
-            Some(Sectors { first, last })
-        });
-        damaged.extend(place);
+        if line.starts_with("Read: ") {
+            bytes = bytes_in(line);
+        }
+        damaged.extend(sectors(line));
     }
     // Each stored hash is compared, and one that was not calculated is no agreement.
     let pairs = [
@@ -192,6 +209,7 @@ pub fn judged(
         verdict,
         stored,
         content,
+        bytes,
         damaged_sectors: damaged,
         more_damage: more,
         reference: agrees,
@@ -264,6 +282,21 @@ mod tests {
     const NONE: &str = include_str!("../tests/images/none.txt");
     const MD5: &str = "5d2f5d5e32582cc578f2390d83d9f4e0";
     const SHA256: &str = "19d75d38ba5e7ede94346c85de25785ac0f00d1ea743a5ed22699a43f9841354";
+
+    #[test]
+    fn a_line_that_was_cut_tells_no_place_and_no_length() {
+        assert_eq!(bytes_in("Read: 4.0 MiB (4194304 bytes)"), Some(4194304));
+        assert_eq!(
+            (bytes_in("Read: 4.0 MiB"), bytes_in("no bytes")),
+            (None, None)
+        );
+        for line in ["sectors", "", "x - 1", "1", "1 -", "1 - x"] {
+            let told = format!("at sector(s): {line}");
+            assert!(sectors(&told).is_none(), "{told}");
+            assert!(sectors(line).is_none(), "{line}");
+        }
+        assert!(sectors("at sector(s): 1 - 2 number: 2").is_some());
+    }
 
     fn by(hash: &str) -> Option<Reference> {
         Some(Reference {

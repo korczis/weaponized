@@ -183,6 +183,7 @@ fn an_image_is_judged_as_its_model_says() {
                 verdict,
                 stored: Hashes::default(),
                 content,
+                bytes: None,
                 damaged_sectors: Vec::new(),
                 more_damage: 0,
                 reference: *reference,
@@ -199,6 +200,40 @@ fn an_image_is_judged_as_its_model_says() {
         ];
         let copied: Vec<_> = all.into_iter().filter(copied).collect();
         json!({ "verdict": verdict, "copied": copied })
+    });
+}
+
+#[test]
+fn an_acquisition_is_judged_and_taken_as_its_model_says() {
+    use weapon_cases::taking;
+    asked("taking", |case| {
+        let is = |name: &str| case[name] == true;
+        let end = taking::judge(taking::Seen {
+            stopped: is("stopped"),
+            success: is("success"),
+            hash: is("hash"),
+            size: is("size"),
+            errors: is("errors"),
+        });
+        json!({ "end": end, "taken": taking::taken(end, true), "taken_unverified": taking::taken(end, false) })
+    });
+}
+
+#[test]
+fn an_encrypted_file_is_judged_as_its_model_says() {
+    use weapon_cases::encrypted;
+    asked("opening", |case| {
+        let is = |name: &str| case[name] == true;
+        json!(encrypted::judge(encrypted::Seen {
+            tells: is("tells"),
+            ended: is("ended"),
+            opened: is("opened"),
+            intact: is("intact"),
+            changed: is("changed"),
+            wrong: is("wrong"),
+            public: is("public"),
+            plain: is("plain"),
+        }))
     });
 }
 

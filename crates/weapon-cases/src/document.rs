@@ -38,6 +38,12 @@ pub struct Document {
     /// The longest it may run.
     #[serde(default = "minute")]
     pub seconds: u64,
+    /// Whether it writes files into that folder. Any other program can write none.
+    #[serde(default)]
+    pub writes: bool,
+    /// Whether a caller may choose it as a reader.
+    #[serde(default = "yes")]
+    reader: bool,
     /// The first bytes, in hexadecimal, of what it may get. Any bytes when there are none.
     #[serde(default)]
     starts: Vec<String>,
@@ -63,6 +69,8 @@ enum Gives {
     Recording,
     /// The content of an image. Nothing of it is read here.
     Copy,
+    /// What the program said, for [`crate::taking`] or [`crate::encrypted`] to judge.
+    Words,
 }
 
 /// What is known beside the answer of a program.
@@ -76,6 +84,10 @@ pub struct Beside {
 
 fn minute() -> u64 {
     60
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Deserialize)]
@@ -94,6 +106,12 @@ pub fn documents() -> &'static [Document] {
 
 pub fn programs() -> &'static [Program] {
     &ALL.program
+}
+
+/// What opens a file with these first bytes, when a key for it is there.
+pub fn opens(first: &[u8]) -> Option<&'static Document> {
+    let all = ["openpgp", "pdf_open"].into_iter().filter_map(get);
+    all.into_iter().find(|d| d.refuses(first).is_none())
 }
 
 pub fn get(id: &str) -> Option<&'static Document> {
@@ -146,9 +164,22 @@ impl Document {
         own.map_or(&[], |p| &p.version)
     }
 
+    /// The arguments with what stands in their places, such as `{offset}`.
+    pub fn filled(&self, places: &[(&str, String)]) -> Vec<String> {
+        let fill = |arg: &String| {
+            let own = places.iter().find(|(name, _)| arg == name);
+            own.map_or_else(|| arg.clone(), |(_, value)| value.clone())
+        };
+        self.args.iter().map(fill).collect()
+    }
+
     /// The command line, for the run.
     pub fn told(&self) -> String {
-        let args = self.args.iter().map(|a| match a.is_empty() {
+        self.told_with(&self.args)
+    }
+
+    pub fn told_with(&self, args: &[String]) -> String {
+        let args = args.iter().map(|a| match a.is_empty() {
             true => "''",
             false => a,
         });
@@ -175,7 +206,7 @@ impl Document {
 
     /// Whether a caller may choose it as a reader.
     pub fn reads(&self) -> bool {
-        !matches!(self.gives, Gives::Copy)
+        self.reader
     }
 
     pub fn read(&self, said: &Said, beside: &Beside) -> Read {

@@ -476,6 +476,8 @@ Correlation = { en = "radio and network", cs = "z rádia a ze sítě" }
 Egress = { en = "scope gate", cs = "bráně rozsahu" }
 Evidence = { en = "shows its recipient", cs = "ukáže příjemci" }
 Images = { en = "is whole", cs = "kdy je [obraz disku" }
+Taking = { en = "an image that weapon took", cs = "obraz, který weapon pořídil" }
+Opening = { en = "an encrypted file", cs = "zašifrovaného souboru" }
 Exclusion = { en = "excluded ones are cut out", cs = "po odečtení vyloučených" }
 Findings = { en = "difference of two scans", cs = "rozdílu dvou skenů" }
 Flow = { en = "hosts a flow hands on", cs = "předává flow" }
@@ -507,6 +509,8 @@ Findings = { en = "difference of two scans", cs = "rozdíl dvou skenů" }
 Flow = { en = "hosts a flow hands on", cs = "které předává flow" }
 Follow = { en = "a lost connection", cs = "po ztraceném spojení" }
 Images = { en = "when a disk image is whole", cs = "kdy je obraz disku celý" }
+Taking = { en = "an image that weapon took", cs = "obraz, který weapon pořídil" }
+Opening = { en = "an encrypted file", cs = "zašifrovaného souboru" }
 Guard = { en = "limits of reactions", cs = "limitů reakcí" }
 Live = { en = "origin of web pages", cs = "původ webových stránek" }
 Danger = { en = "how the danger of a capability is settled", cs = "určení nebezpečnosti schopnosti" }
@@ -538,6 +542,8 @@ case_report_200 = { en = "cases", cs = "případy" }
 export_verify_200 = { en = "cases", cs = "případy" }
 artifact_take_8_mib = { en = "cases", cs = "případy" }
 artifact_copy_8_mib = { en = "cases", cs = "případy" }
+acquisition_judge_1 = { en = "cases", cs = "případy" }
+openpgp_judge_13_answers = { en = "cases", cs = "případy" }
 operations = { en = "and operations", cs = "a operace" }
 
 [[list]]
@@ -564,6 +570,8 @@ case_report_200 = "a case with its report"
 export_verify_200 = "the verification of its export"
 artifact_take_8_mib = "a large file of a case"
 artifact_copy_8_mib = "a large file of a case"
+acquisition_judge_1 = "the answers of its programs"
+openpgp_judge_13_answers = "the answers of its programs"
 operations = "operations"
 
 [[list]]
@@ -590,6 +598,8 @@ case_report_200 = "a case with its report"
 export_verify_200 = "the verification of its export"
 artifact_take_8_mib = "a large file of a case"
 artifact_copy_8_mib = "a large file of a case"
+acquisition_judge_1 = "the answers of its programs"
+openpgp_judge_13_answers = "the answers of its programs"
 operations = "operations"
 
 [[list]]
@@ -687,6 +697,8 @@ Cases = "it judges statements and stops no program"
 Handling = "it judges what is entered and stops no program"
 Evidence = "it judges an export and stops nothing"
 Images = "it judges what a program said of a file and stops nothing"
+Taking = "it judges what a program said of an acquisition; who may start one is no theorem"
+Opening = "it judges what a program said of a file and stops nothing"
 Findings = "it reads results and stops nothing"
 Follow = "it reads events and stops nothing"
 

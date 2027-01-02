@@ -114,7 +114,8 @@ For your **own** systems, or ones you are contracted to test.
   its templates. ExifTool, pdftotext, Tesseract and Pandoc read a PDF, a Word document, a web page or a picture for it. They get
   the content and no path to a file ([ADR 0021](docs/adr/0021-a-document-is-read-by-a-program-that-gets-no-path.md)). An image of a disk or a packet
   recording comes in from one folder; `ewfverify` and `capinfos` check a copy of it, and a working copy is made only of an image that was whole
-  ([ADR 0025](docs/adr/0025-an-image-is-taken-over-and-copied-when-whole.md)). Whoever shows a token of their own is named beside what was typed, and `weapon case export` writes a
+  ([ADR 0025](docs/adr/0025-an-image-is-taken-over-and-copied-when-whole.md)). weapon takes an image of a medium itself when a person starts it, and opens an
+  encrypted file with a key that you have and may use ([ADR 0032](docs/adr/0032-a-medium-is-read-by-a-person-and-a-key-is-only-used.md)). Whoever shows a token of their own is named beside what was typed, and `weapon case export` writes a
   folder that its recipient verifies without weapon, with `weapon-verify` or `ssh-keygen` alone: [`docs/cases.md`](docs/cases.md).
 - **waveglass and its library.** weapon asks the waveglass radio server what is on the air, and
   loads waveglass's survey library as a WebAssembly module: pinned by hash, importing nothing,
@@ -210,10 +211,10 @@ The `root` in that id is the folder you named, and the id stays the same whether
 | Surface | How | Entry points |
 | --- | --- | --- |
 | CLI | `weapon <cmd>` | `discover`, `openapi`, `list`, `describe`, `summary`, `functions`, `invoke`, `manifest`, `providers`, `drift`, `rhai`, `tools`, `find-tools`, `read-tools`, `call`, `scan`, `library`, `jobs`, `records`, `engagement`, `audit`, `stop`, `events`, `compare`, `lookup`, `correlate`, `react`, `case`, `arsenal`, `serve`, `mcp` |
-| MCP (stdio) | `weapon mcp` | `weapon_summary`, `weapon_discover`, `weapon_list`, `weapon_describe`, `weapon_invoke`, `weapon_rhai`, `weapon_rhai_check`, `weapon_rhai_functions`, `weapon_exec`, `weapon_tools`, `weapon_find_tools`, `weapon_read_tools`, `weapon_call`, `weapon_scan`, `weapon_jobs`, `weapon_records`, `weapon_engagement`, `weapon_stop`, `weapon_events`, `weapon_compare`, `weapon_library`, `weapon_lookup`, `weapon_correlate`, `weapon_react`, `weapon_audit`, `weapon_providers`, `weapon_manifest`, `weapon_drift`, `weapon_cases`, `weapon_open_case`, `weapon_case`, `weapon_add_evidence`, `weapon_evidence`, `weapon_read_evidence`, `weapon_take_over`, `weapon_working_copy`, `weapon_source`, `weapon_state`, `weapon_review`, `weapon_report`, `weapon_gather`, `weapon_handle`, `weapon_witness`, `weapon_export_case`, `weapon_forget_case` |
-| HTTP + Swagger | `weapon serve` | `/add_evidence`, `/audit`, `/call`, `/capabilities`, `/capabilities/{id}`, `/case`, `/cases`, `/compare`, `/console`, `/correlate`, `/discover`, `/drift`, `/editor`, `/engagement`, `/events`, `/evidence`, `/exec`, `/export_case`, `/find_tools`, `/forget_case`, `/gather`, `/handle`, `/healthz`, `/invoke`, `/jobs`, `/library`, `/live`, `/lookup`, `/manifest`, `/open_case`, `/providers`, `/react`, `/read_evidence`, `/read_tools`, `/records`, `/report`, `/review`, `/rhai`, `/rhai/check`, `/rhai/functions`, `/scan`, `/source`, `/state`, `/stop`, `/summary`, `/take_over`, `/tools`, `/witness`, `/working_copy`; the page is `/swagger`, and `weapon openapi` prints the document |
+| MCP (stdio) | `weapon mcp` | `weapon_summary`, `weapon_discover`, `weapon_list`, `weapon_describe`, `weapon_invoke`, `weapon_rhai`, `weapon_rhai_check`, `weapon_rhai_functions`, `weapon_exec`, `weapon_tools`, `weapon_find_tools`, `weapon_read_tools`, `weapon_call`, `weapon_scan`, `weapon_jobs`, `weapon_records`, `weapon_engagement`, `weapon_stop`, `weapon_events`, `weapon_compare`, `weapon_library`, `weapon_lookup`, `weapon_correlate`, `weapon_react`, `weapon_audit`, `weapon_providers`, `weapon_manifest`, `weapon_drift`, `weapon_cases`, `weapon_open_case`, `weapon_case`, `weapon_add_evidence`, `weapon_evidence`, `weapon_read_evidence`, `weapon_take_over`, `weapon_working_copy`, `weapon_open_encrypted`, `weapon_acquire`, `weapon_source`, `weapon_state`, `weapon_review`, `weapon_report`, `weapon_gather`, `weapon_handle`, `weapon_witness`, `weapon_export_case`, `weapon_forget_case` |
+| HTTP + Swagger | `weapon serve` | `/acquire`, `/add_evidence`, `/audit`, `/call`, `/capabilities`, `/capabilities/{id}`, `/case`, `/cases`, `/compare`, `/console`, `/correlate`, `/discover`, `/drift`, `/editor`, `/engagement`, `/events`, `/evidence`, `/exec`, `/export_case`, `/find_tools`, `/forget_case`, `/gather`, `/handle`, `/healthz`, `/invoke`, `/jobs`, `/library`, `/live`, `/lookup`, `/manifest`, `/open_case`, `/open_encrypted`, `/providers`, `/react`, `/read_evidence`, `/read_tools`, `/records`, `/report`, `/review`, `/rhai`, `/rhai/check`, `/rhai/functions`, `/scan`, `/source`, `/state`, `/stop`, `/summary`, `/take_over`, `/tools`, `/witness`, `/working_copy`; the page is `/swagger`, and `weapon openapi` prints the document |
 | Browser | `weapon serve` | `/console` (Operations as forms, scans planned and followed, two scans compared, cases with their evidence and report; a page over the operations and /live); `/editor` (The Rhai editor, a page that talks to /live) |
-| WebMCP | `/console` in a browser that has it | `weapon_tools`, `weapon_find_tools`, `weapon_read_tools`, `weapon_call`, `weapon_scan`, `weapon_jobs`, `weapon_records`, `weapon_engagement`, `weapon_stop`, `weapon_events`, `weapon_compare`, `weapon_library`, `weapon_lookup`, `weapon_correlate`, `weapon_react`, `weapon_audit`, `weapon_providers`, `weapon_manifest`, `weapon_drift`, `weapon_cases`, `weapon_open_case`, `weapon_case`, `weapon_add_evidence`, `weapon_evidence`, `weapon_read_evidence`, `weapon_take_over`, `weapon_working_copy`, `weapon_source`, `weapon_state`, `weapon_review`, `weapon_report`, `weapon_gather`, `weapon_handle`, `weapon_witness`, `weapon_export_case`, `weapon_forget_case` |
+| WebMCP | `/console` in a browser that has it | `weapon_tools`, `weapon_find_tools`, `weapon_read_tools`, `weapon_call`, `weapon_scan`, `weapon_jobs`, `weapon_records`, `weapon_engagement`, `weapon_stop`, `weapon_events`, `weapon_compare`, `weapon_library`, `weapon_lookup`, `weapon_correlate`, `weapon_react`, `weapon_audit`, `weapon_providers`, `weapon_manifest`, `weapon_drift`, `weapon_cases`, `weapon_open_case`, `weapon_case`, `weapon_add_evidence`, `weapon_evidence`, `weapon_read_evidence`, `weapon_take_over`, `weapon_working_copy`, `weapon_open_encrypted`, `weapon_acquire`, `weapon_source`, `weapon_state`, `weapon_review`, `weapon_report`, `weapon_gather`, `weapon_handle`, `weapon_witness`, `weapon_export_case`, `weapon_forget_case` |
 <!-- /derived -->
 
 ## Console
@@ -270,7 +271,7 @@ A script gets these functions and no others:
 | `count() -> int` | The number of capabilities; introspect mode only |
 | `invoke(id, args = [], expect = none) -> string` | Run a capability; answers its result as JSON text. With `expect`, the sha256 that manifest told of it, another definition is not run |
 | `sh(command) -> string` | Run a shell command; exec mode only |
-| `operate(name, input) -> value` | Run an operation of weapon: tools, find_tools, read_tools, call, scan, jobs, records, engagement, stop, events, compare, library, lookup, correlate, react, audit, providers, manifest, drift, cases, open_case, case, add_evidence, evidence, read_evidence, take_over, working_copy, source, state, review, report, gather, handle, witness, export_case, forget_case |
+| `operate(name, input) -> value` | Run an operation of weapon: tools, find_tools, read_tools, call, scan, jobs, records, engagement, stop, events, compare, library, lookup, correlate, react, audit, providers, manifest, drift, cases, open_case, case, add_evidence, evidence, read_evidence, take_over, working_copy, open_encrypted, acquire, source, state, review, report, gather, handle, witness, export_case, forget_case |
 | `log(value)` | Write a line to the audit log |
 | `print(value)` | Show a value in the output |
 <!-- /derived -->
@@ -392,7 +393,7 @@ Node 22 or newer with `npm ci`, and Google Chrome or Playwright's Chromium for t
   (argument parsing and the stdin/stdout + socket bootstrap) and the `dlopen` FFI
   boundary; everything they call is tested.
 - **Benchmarks** — `just bench` (Criterion: discovery, slug, filtering, Rhai, the audit log, the engagement, the
-  reading, difference and grouping of scans, a case with its report and the verification of its export, a large file of a case, the arsenal, and the
+  reading, difference and grouping of scans, a case with its report and the verification of its export, a large file of a case, the answers of its programs, the arsenal, and the
   operations, with a stand-in for each program that they ask). The benchmark of the library needs
   `WEAPON_WAVEGLASS_SURVEY` and says so when it is skipped, as in CI.
 - **Lean4 proofs** — `just lean` builds `lean/`; the exec safety gate is proven
@@ -408,7 +409,8 @@ Node 22 or newer with `npm ci`, and Google Chrome or Playwright's Chromium for t
   at a low confidence and that a wider temporal gap never raises it. `Cases.lean` proves that no measure of a case is verified that nobody authorized and carried out, and that one
   run that was not whole makes the whole answer a part. `Evidence.lean` proves that an export holds only by a reference from
   outside, that a witness never signs two pasts of one case, and that an agent is no second reviewer. `Images.lean` proves that no part of a
-  disk image is ever copied as the whole. `Guard.lean` bounds how deep and
+  disk image is ever copied as the whole, `Taking.lean` that nothing cut or failed becomes an image, and `Opening.lean` that no content is kept
+  whose format says that it was changed. `Guard.lean` bounds how deep and
   how often reactions fire and how many firings one event leads to, `Follow.lean` proves that a follow gone on from its cursor hears every
   event once while the scanner's log keeps its numbers, and that one which brings back its count of records is
   told of every loss when it does not, `Tools.lean` that no hint

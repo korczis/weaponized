@@ -1,7 +1,7 @@
 //! A program that reads a document for a case: bytes in on stdin, text out on stdout.
 //!
-//! It gets no path, a working folder that is not weapon's, almost nothing of the environment, and limits: it
-//! can write no file, and its time on the processor and on the clock ends. It is in a process group of its
+//! It gets no path from a caller, a working folder that is not weapon's, almost nothing of the environment, and limits: it
+//! can write no file unless the table says that it does, and its time on the processor and on the clock ends. It is in a process group of its
 //! own, which is ended with it.
 
 use std::ffi::OsString;
@@ -14,7 +14,7 @@ use std::sync::mpsc::channel;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use rustix::process::{kill_process_group, Pid, Signal};
+use rustix::process::{kill_process_group, waitid, Pid, Signal, WaitId, WaitIdOptions};
 use weapon_arsenal::surroundings::{find, passed};
 use weapon_cases::document::{self, version, Said, Went, UNTOLD};
 use weapon_cases::intake::Raw;
@@ -25,10 +25,14 @@ use weapon_core::Danger;
 /// The most it may say.
 const LARGEST: u64 = 16 << 20;
 /// The most of its stderr that is looked at.
-const REASON: u64 = 2048;
+const REASON: u64 = 16 << 10;
 const LOOK: Duration = Duration::from_millis(20);
-/// No file is written and no core kept. A program that outlives weapon ends by its time on the processor.
-const LIMITS: &str = "ulimit -t \"$1\" && shift && ulimit -f 0 && ulimit -c 0 && exec \"$@\"";
+/// How often it is told that a program still runs, and how long one that writes files may take to close them.
+const BEAT: Duration = Duration::from_secs(1);
+/// No core is kept, and no file written but by a program that is there for it. A program that outlives weapon
+/// ends by its time on the processor.
+const LIMITS: &str =
+    "ulimit -t \"$1\" && ulimit -f \"$2\" && shift 2 && ulimit -c 0 && exec \"$@\"";
 
 /// Ask the program for its version, and then to read. What went wrong is told in [`Said::went`].
 pub fn read(
@@ -56,8 +60,9 @@ fn read_in(env: &[(String, String)], reading: &Reading, longest: Duration) -> Sa
         let mut command = Command::new("/bin/sh");
         // A minute of the processor at least, so that the clock ends a program that waits.
         let seconds = longest.as_secs().max(60).to_string();
+        let files = ["0", "unlimited"][usize::from(asked.writes)];
         command
-            .args(["-c", LIMITS, "weapon", &seconds, &program])
+            .args(["-c", LIMITS, "weapon", &seconds, files, &program])
             .args(args);
         command
             .env_clear()
@@ -70,18 +75,21 @@ fn read_in(env: &[(String, String)], reading: &Reading, longest: Duration) -> Sa
     };
     // It is part of what makes the reading repeatable, so without it nothing is read.
     let told = run(asked.version(), &[], None);
-    if !matches!(told.went, Went::Ended(Some(_))) {
+    let Went::Ended(Some(_)) = told.went else {
         return told;
-    }
+    };
     // pdftotext tells it on stderr.
     let version = version(&format!(
         "{} {}",
         String::from_utf8_lossy(&told.out),
         told.err
     ));
-    Said {
-        version,
-        ..run(&asked.args, reading.bytes, reading.into)
+    match reading.args {
+        None => Said { version, ..told },
+        Some(args) => Said {
+            version,
+            ..run(args, reading.bytes, reading.into)
+        },
     }
 }
 
@@ -112,6 +120,7 @@ fn ran(
         });
         let err = all.spawn(move || first(err, REASON));
         let (mut out, mut ended) = (None, None);
+        let mut next = Instant::now() + BEAT;
         let went = loop {
             match out {
                 None => match heard.recv_timeout(LOOK) {
@@ -136,13 +145,18 @@ fn ran(
             if reading.gone.load(Ordering::SeqCst) {
                 break Went::Left;
             }
-            if Instant::now() >= until {
+            let now = Instant::now();
+            if now >= until {
                 break Went::TooLong;
+            }
+            if now >= next {
+                next = now + BEAT;
+                reading.beat.iter().for_each(|beat| beat());
             }
         };
         if ended.is_none() {
             own.ends();
-            end(&mut child);
+            end(&mut child, reading.document.writes);
         }
         let err = err.join().unwrap_or_default();
         Said {
@@ -175,9 +189,20 @@ fn first(from: Option<Box<dyn Read + Send>>, most: u64) -> Vec<u8> {
     kept
 }
 
-/// With all it started. It is not reaped yet, so its number is still its own.
-fn end(child: &mut Child) {
-    let _ = kill_process_group(Pid::from_child(child), Signal::KILL);
+/// With all it started. It is not reaped yet, so its number is still its own. One that writes files is asked first,
+/// so that it can close them.
+fn end(child: &mut Child, asks: bool) {
+    let over = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
+    let own = Pid::from_child(child);
+    let runs = || !matches!(waitid(WaitId::Pid(own), over), Ok(Some(_)));
+    let until = Instant::now() + BEAT;
+    if asks {
+        let _ = kill_process_group(own, Signal::INT);
+        while runs() && Instant::now() < until {
+            std::thread::sleep(LOOK);
+        }
+    }
+    let _ = kill_process_group(own, Signal::KILL);
     let _ = child.wait();
 }
 
@@ -226,6 +251,8 @@ mod tests {
         let vars = vars.map(|(name, value)| (name.into(), value.into()));
         let reading = Reading {
             document: document::get("pdf").unwrap(),
+            args: Some(&document::get("pdf").unwrap().args),
+            beat: None,
             bytes: b"%PDF-one",
             folder: None,
             into: None,
@@ -270,7 +297,7 @@ mod tests {
     fn a_program_that_says_too_much_or_nothing_is_ended_with_all_it_started() {
         assert_eq!(said("much", "exec cat /dev/zero").went, Went::TooMuch);
         let dir = stands("long", "sleep 600 & echo $! >&2; wait");
-        let long = read_from(&dir, false, Duration::from_secs(2));
+        let long = read_from(&dir, false, Duration::from_secs(5));
         assert_eq!((&long.went, long.out.len()), (&Went::TooLong, 0));
         let started: i32 = long.err.trim().parse().unwrap();
         let started = Pid::from_raw(started).unwrap();
@@ -315,6 +342,8 @@ mod tests {
         let export = |into: &Mutex<Raw>| {
             let reading = Reading {
                 document: document::get("copy").unwrap(),
+                args: Some(&document::get("copy").unwrap().args),
+                beat: None,
                 bytes: b"",
                 folder: Some(&dir),
                 into: Some(into),
@@ -342,6 +371,67 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A stand-in for ewfacquire in a folder of its own, asked with these arguments.
+    fn taking(
+        name: &str,
+        script: &str,
+        args: Option<&[String]>,
+        longest: Duration,
+    ) -> (Said, PathBuf, usize) {
+        let dir = stands(name, "");
+        let all = format!(
+            "#!/bin/sh\n[ \"$1\" = -V ] && {{ echo 'ewfacquire 2014'; exit 0; }}\n{script}\n"
+        );
+        std::fs::write(dir.join("pdftotext"), all).unwrap();
+        std::fs::rename(dir.join("pdftotext"), dir.join("ewfacquire")).unwrap();
+        let beats = std::cell::Cell::new(0);
+        let reading = Reading {
+            document: document::get("acquire").unwrap(),
+            args,
+            bytes: b"",
+            folder: Some(&dir),
+            into: None,
+            audit: &Audit::new(dir.join("audit.jsonl")),
+            gone: &AtomicBool::new(false),
+            beat: Some(&|| beats.set(beats.get() + 1)),
+        };
+        let path = format!("{}:/bin:/usr/bin", dir.display());
+        let said = read([("PATH".into(), path.into())], &reading, longest);
+        (said, dir, beats.get())
+    }
+
+    #[test]
+    fn a_program_that_writes_files_is_heard_of_and_asked_before_it_is_ended() {
+        let args = ["one".to_string()];
+        // Without arguments it tells its version and does nothing.
+        let (said, dir, _) = taking("asked", "echo x > left", None, LONGEST);
+        assert_eq!(
+            (said.version.as_str(), dir.join("left").exists()),
+            ("2014", false)
+        );
+        std::fs::remove_dir_all(dir).unwrap();
+        let script = "trap 'echo closed > left; exit 1' INT; echo \"$1\" > image; while :; do sleep 0.1; done";
+        let (said, dir, beats) = taking("closes", script, Some(&args), Duration::from_secs(9));
+        assert_eq!(
+            (
+                &said.went,
+                std::fs::read_to_string(dir.join("image")).unwrap().as_str()
+            ),
+            (&Went::TooLong, "one\n")
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("left")).unwrap(),
+            "closed\n"
+        );
+        assert!((1..=9).contains(&beats), "{beats}");
+        std::fs::remove_dir_all(dir).unwrap();
+        // One that does not listen is ended all the same.
+        let script = "trap '' INT; while :; do sleep 0.1; done";
+        let (said, dir, _) = taking("deaf", script, Some(&args), Duration::from_secs(2));
+        assert_eq!(said.went, Went::TooLong);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn nothing_starts_once_weapon_stops() {
         let dir = stands("stops", "cat");
@@ -349,6 +439,8 @@ mod tests {
         audit.leave();
         let reading = Reading {
             document: document::get("html").unwrap(),
+            args: Some(&document::get("html").unwrap().args),
+            beat: None,
             bytes: b"<p>",
             folder: None,
             into: None,
@@ -365,7 +457,7 @@ mod tests {
     #[test]
     fn a_program_that_is_not_there_says_so_among_the_providers() {
         let none = programs([(OsString::from("PATH"), OsString::from("/no/such/folder"))]);
-        assert_eq!(none.len(), 7);
+        assert_eq!(none.len(), 10);
         for one in none {
             assert!(!one.active && one.leaves.starts_with("nothing;"));
             assert!(one.missing.unwrap().contains(one.name));

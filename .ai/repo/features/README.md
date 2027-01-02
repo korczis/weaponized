@@ -131,10 +131,12 @@ model on those cases, not on all.
 | `open_case` | 3 | 2 | 1 | 1 | none: It writes one short line into a new folder. Nothing in it grows. | none: It writes the first line of a case. That a required field is there is a check of one value, and a test holds it. |
 | `case` | 9 | 2 | 2 | 2 | `operation_case_200_statements` | `Weapon.Cases.answered_is_complete`, `Weapon.Cases.undecided_says_why` |
 | `add_evidence` | 2 | 4 | 2 | 1 | `operation_add_evidence_1_mebibyte` | none: It stores bytes under their hash. That two contents do not share a hash is assumed of SHA-256 and not proven here. |
-| `evidence` | 4 | 3 | 1 | 1 | `operation_evidence_200_lines` | none: It shows the lines of a stored text, page by page. It decides nothing. |
+| `evidence` | 4 | 5 | 1 | 1 | `operation_evidence_200_lines` | none: It shows the lines of a stored text, page by page. It decides nothing. |
 | `read_evidence` | 3 | 3 | 2 | 3 | `operation_read_evidence_1000_lines` | `Weapon.Images.whole_needs_everything`, `Weapon.Images.without_a_hash_nothing_is_compared`, `Weapon.Images.a_difference_shows` |
 | `take_over` | 2 | 1 | 1 | 1 | `operation_take_over_8_mebibytes` | none: It copies bytes from one folder and hashes them on the way. That no link leads out of the folder and that nothing half written gets a name are facts about the disk, and tests look there. |
-| `working_copy` | 1 | 2 | 1 | 1 | `operation_working_copy_8_mebibytes` | `Weapon.Images.no_part_is_copied`, `Weapon.Images.whole_needs_everything` |
+| `working_copy` | 1 | 3 | 1 | 1 | `operation_working_copy_8_mebibytes` | `Weapon.Images.no_part_is_copied`, `Weapon.Images.whole_needs_everything` |
+| `open_encrypted` | 1 | 2 | 1 | 1 | `operation_open_encrypted_8_mebibytes` | `Weapon.Opening.what_is_kept_is_unchanged_or_cannot_tell`, `Weapon.Opening.without_the_check_nothing_is_kept`, `Weapon.Opening.a_wrong_key_opens_nothing` |
+| `acquire` | 2 | 1 | 1 | 1 | `operation_acquire_4_mebibytes` | `Weapon.Taking.no_cut_or_failed_one_is_taken`, `Weapon.Taking.what_is_taken_was_read_and_verified`, `Weapon.Taking.read_errors_are_told` |
 | `source` | 2 | 1 | 2 | 1 | `operation_source_200_statements` | `Weapon.Cases.a_part_never_becomes_the_whole`, `Weapon.Cases.nothing_needs_all` |
 | `state` | 1 | 2 | 2 | 2 | `operation_state_200_statements` | `Weapon.Cases.accepted_cites_what_is_there`, `Weapon.Cases.a_missing_line_refuses`, `Weapon.Cases.a_missing_artifact_refuses` |
 | `review` | 2 | 1 | 1 | 1 | `operation_review_200_statements` | `Weapon.Cases.a_judgement_stays`, `Weapon.Cases.verified_was_authorized_and_performed`, `Weapon.Evidence.an_agent_is_no_second_person` |

@@ -1815,6 +1815,16 @@
      "file": "crates/weapon/tests/images.rs",
      "name": "what_is_too_large_to_be_held_is_shown_by_what_is_known_of_it",
      "neighbours": false
+    },
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it",
+     "neighbours": false
+    },
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "a_start_that_ends_otherwise_leaves_no_image_and_says_which_end_it_was",
+     "neighbours": false
     }
    ],
    "mcp": [
@@ -1978,6 +1988,11 @@
      "file": "crates/weapon/tests/images.rs",
      "name": "nothing_is_taken_that_was_not_put_there_for_it",
      "neighbours": false
+    },
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "the_real_ewfacquire_reads_what_the_test_made_and_a_cut_one_is_no_image",
+     "neighbours": true
     }
    ],
    "mcp": [
@@ -2003,6 +2018,100 @@
    "theorems": [
     "Weapon.Images.no_part_is_copied",
     "Weapon.Images.whole_needs_everything"
+   ]
+  },
+  {
+   "name": "open_encrypted",
+   "command": [
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "a_file_is_opened_with_a_named_key_through_every_door_and_the_key_is_written_nowhere",
+     "neighbours": false
+    }
+   ],
+   "http": [
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "a_file_is_opened_with_a_named_key_through_every_door_and_the_key_is_written_nowhere",
+     "neighbours": false
+    },
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "every_other_end_is_told_apart_and_nothing_of_it_is_kept",
+     "neighbours": false
+    }
+   ],
+   "mcp": [
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "a_file_is_opened_with_a_named_key_through_every_door_and_the_key_is_written_nowhere",
+     "neighbours": false
+    }
+   ],
+   "rhai": [
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "a_file_is_opened_with_a_named_key_through_every_door_and_the_key_is_written_nowhere",
+     "neighbours": false
+    }
+   ],
+   "benchmark": [
+    {
+     "file": "crates/weapon-core/benches/operations/mod.rs",
+     "name": "operation_open_encrypted_8_mebibytes"
+    }
+   ],
+   "theorems": [
+    "Weapon.Opening.what_is_kept_is_unchanged_or_cannot_tell",
+    "Weapon.Opening.without_the_check_nothing_is_kept",
+    "Weapon.Opening.a_wrong_key_opens_nothing"
+   ]
+  },
+  {
+   "name": "acquire",
+   "command": [
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it",
+     "neighbours": false
+    },
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "what_changed_since_it_was_shown_is_not_started",
+     "neighbours": false
+    }
+   ],
+   "http": [
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it",
+     "neighbours": false
+    }
+   ],
+   "mcp": [
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it",
+     "neighbours": false
+    }
+   ],
+   "rhai": [
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it",
+     "neighbours": false
+    }
+   ],
+   "benchmark": [
+    {
+     "file": "crates/weapon-core/benches/operations/mod.rs",
+     "name": "operation_acquire_4_mebibytes"
+    }
+   ],
+   "theorems": [
+    "Weapon.Taking.no_cut_or_failed_one_is_taken",
+    "Weapon.Taking.what_is_taken_was_read_and_verified",
+    "Weapon.Taking.read_errors_are_told"
    ]
   },
   {

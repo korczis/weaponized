@@ -135,6 +135,9 @@ pub struct Acquisition {
     pub vouched_from: String,
     /// What the reference says of the file itself. That of an image is for its verification to judge.
     pub compared: Agrees,
+    /// The run of this case that made it. Nobody in the case saw how any other was made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
 }
 
 impl Given {
@@ -410,6 +413,7 @@ mod tests {
             missing: vec![],
             vouched_from: "now".into(),
             compared: Agrees::NotGiven,
+            run: None,
         };
         let bytes = serde_json::to_vec(&record).unwrap();
         assert_eq!(read(MEDIA, &bytes).unwrap().segments, record.segments);

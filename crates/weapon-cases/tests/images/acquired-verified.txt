@@ -1,0 +1,15 @@
+ewfverify 20140817
+
+Verify started at: Jan 02, 2027 06:48:46
+This could take a while.
+
+Verify completed at: Jan 02, 2027 06:48:46
+
+Read: 4.0 MiB (4194304 bytes) in 0 second(s).
+
+MD5 hash stored in file:		64c1e54c546f0f239dfdabcd15762a6f
+MD5 hash calculated over data:		64c1e54c546f0f239dfdabcd15762a6f
+SHA256 hash stored in file:		N/A
+SHA256 hash calculated over data:	33c3342bacc8ffa626e4f30007ebc2fb92320a363dcd8551e634d648fe6b4926
+
+ewfverify: SUCCESS

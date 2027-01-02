@@ -32,6 +32,10 @@ nobody knows. ADR 0018 says how a case is kept.
 - How an image or a recording came to be is the word of a person, with what its kind cannot show. It is never read out of the file.
 - A file is taken over by its plain name from the folder `intake`, and no program gets the file that the case keeps.
 - A working copy has a name only when its hash is the one that was verified. A part that a program left behind is removed, and no handling stands for it.
+- An image of a medium is taken only when a person at the command line starts the plan that was shown. HTTP, MCP and Rhai get the plan. What was cut or failed, or what
+  the verification did not find, is never an image (ADR 0032).
+- A key of `[[key]]` goes to a program on its standard input and nowhere else. A case and the log hold its name. One key is tried once, the ground for it is the word of
+  the caller, and content is kept only when its format found it unchanged or can say nothing, which the answer then tells.
 - An export is called whole only when a reference from outside confirms its last line and nothing was left out. `weapon-verify` takes no code from the crates that write exports.
 - An action is performed or verified only with a place that shows it.
 - A service is a file in `crates/weapon-cases/packs` with its limits, in both languages, and every operation it needs exists.
@@ -53,7 +57,7 @@ whether a statement is true or a review was careful.
 
 ```sh
 cargo test -p weapon-cases -p weapon-verify -p weapon-core
-cargo test -p weapon --test cases --test who --test evidence --test images
+cargo test -p weapon --test cases --test who --test evidence --test images --test taking
 bash scripts/lean.sh
 ```
 
@@ -86,6 +90,16 @@ bash scripts/lean.sh
     "crates/weapon/tests/images.rs::no_part_of_a_copy_is_ever_told_as_the_whole",
     "crates/weapon/tests/images.rs::a_recording_is_read_on_a_copy_and_says_what_it_lost",
     "crates/weapon/tests/images.rs::nothing_is_taken_that_was_not_put_there_for_it",
+    "crates/weapon/tests/taking.rs::every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it",
+    "crates/weapon/tests/taking.rs::what_changed_since_it_was_shown_is_not_started",
+    "crates/weapon/tests/taking.rs::a_start_that_ends_otherwise_leaves_no_image_and_says_which_end_it_was",
+    "crates/weapon/tests/taking.rs::a_medium_that_the_user_may_not_read_is_told_as_that",
+    "crates/weapon/tests/taking.rs::a_person_stops_it_and_nothing_of_it_is_an_image",
+    "crates/weapon/tests/taking.rs::an_agent_with_a_token_of_its_own_starts_nothing_at_the_command_line",
+    "crates/weapon/tests/taking.rs::a_file_is_opened_with_a_named_key_through_every_door_and_the_key_is_written_nowhere",
+    "crates/weapon/tests/taking.rs::every_other_end_is_told_apart_and_nothing_of_it_is_kept",
+    "crates/weapon-cases/tests/proof_cases.rs::an_acquisition_is_judged_and_taken_as_its_model_says",
+    "crates/weapon-cases/tests/proof_cases.rs::an_encrypted_file_is_judged_as_its_model_says",
     "crates/weapon-cases/src/acquisition.rs::each_kind_has_to_say_what_it_cannot_show",
     "crates/weapon-cases/tests/proof_cases.rs::an_image_is_judged_as_its_model_says",
     "crates/weapon/tests/cases.rs::one_case_goes_through_every_surface",

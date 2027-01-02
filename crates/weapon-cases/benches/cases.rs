@@ -40,7 +40,23 @@ fn grown(items: usize) -> (Cases, String, std::path::PathBuf) {
     (cases, id, root)
 }
 
+/// What the real programs were recorded saying.
+fn judged(c: &mut Criterion) {
+    let acquired = include_str!("../tests/images/acquired.txt");
+    c.bench_function("acquisition_judge_1", |b| {
+        b.iter(|| weapon_cases::taking::took(acquired, Some(0), 4 << 20))
+    });
+    let opened = include_str!("../tests/encrypted/openpgp.txt");
+    c.bench_function("openpgp_judge_13_answers", |b| {
+        b.iter(|| {
+            let seen = weapon_cases::encrypted::openpgp(opened, Some(0));
+            weapon_cases::encrypted::judge(seen)
+        })
+    });
+}
+
 fn bench(c: &mut Criterion) {
+    judged(c);
     let (cases, id, root) = grown(200);
     let case = cases.read(&id).unwrap();
     c.bench_function("case_read_200", |b| b.iter(|| cases.read(&id).unwrap()));
@@ -74,6 +90,7 @@ fn large(c: &mut Criterion, cases: &Cases, id: &str, root: &std::path::Path) {
         missing: Vec::new(),
         vouched_from: String::new(),
         compared: Agrees::NotGiven,
+        run: None,
     };
     let take = || {
         let files = [folder.file("disk.raw").unwrap()];

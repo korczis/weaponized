@@ -319,6 +319,19 @@ effects = { receiver = "read", spectrum = "read", devices = "read", emissions = 
 # for = "analyst"
 # token_env = "TOKEN_OF_ASSISTANT"
 
+# A medium of which `weapon case acquire` may take an image: a device, or a file. Callers learn the name and never
+# the path, which is absolute and goes through no link. A person starts it at the command line, and the account
+# that runs weapon needs the right to read it. Default: none.
+# [[medium]]
+# name = "evidence-stick"
+# path = "/dev/sdb"
+
+# A key for `weapon case decrypt`. It stands in the variable that `env` names, never in this file, and no program
+# gets that variable: the key goes in on the standard input. It is one line. Default: none.
+# [[key]]
+# name = "archive"
+# env = "ARCHIVE_KEY"
+
 # Who signs how many lines a case has and the hash of the last, with a key that weapon does not have. The
 # `command` reads a statement and answers it with a signature, such as `weapon-verify witness` on another
 # machine; it runs without the variables of weapon. A recipient of an export has a `key` only. Default: none.

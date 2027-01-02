@@ -461,6 +461,7 @@ impl AppState {
                 caller,
                 gone,
                 until: None,
+                hand: None,
             };
             desk.run(name, input)
         })

@@ -135,16 +135,19 @@ pub(crate) fn copies_of(cfg: &Config, case: &str) -> Vec<PathBuf> {
 }
 
 /// The files behind an artifact, and what is known of them.
-struct Material {
+pub(crate) struct Material {
     /// The ids and the names, in their order.
-    files: Vec<(String, String)>,
+    pub(crate) files: Vec<(String, String)>,
     missing: Vec<String>,
-    first: Vec<u8>,
+    pub(crate) first: Vec<u8>,
     reference: Option<Reference>,
     own: Option<String>,
 }
 
-fn material(shelf: &Cases, case: &Case, from: &Artifact) -> Result<Material, String> {
+/// How many of the first bytes tell one format from another.
+const FIRST: usize = 32;
+
+pub(crate) fn material(shelf: &Cases, case: &Case, from: &Artifact) -> Result<Material, String> {
     let record: Option<Acquisition> = match from.media == acquisition::MEDIA {
         true => acquisition::read(&from.media, &shelf.bytes(case, &from.id)?),
         false => None,
@@ -157,9 +160,13 @@ fn material(shelf: &Cases, case: &Case, from: &Artifact) -> Result<Material, Str
         None => (vec![(from.id.clone(), from.name.clone())], Vec::new(), None),
     };
     let own = case.artifact(&files[0].0)?.sha256.clone();
-    let (first, last) = shelf.edges(case, &files[0].0, EWF.len(), LAST)?;
+    let (first, last) = shelf.edges(case, &files[0].0, FIRST, LAST)?;
     // An image that was handed over in one piece may be the first of several.
-    if files.len() == 1 && missing.is_empty() && first == EWF && image::end(&last) == End::Next {
+    if files.len() == 1
+        && missing.is_empty()
+        && first.starts_with(EWF)
+        && image::end(&last) == End::Next
+    {
         missing.push(format!("the segment after `{}`", files[0].1));
     }
     Ok(Material {
@@ -268,6 +275,7 @@ impl Desk<'_> {
                 missing,
                 vouched_from: store::now(),
                 compared: compared(given.reference.as_ref(), &segments, image),
+                run: None,
                 given,
                 segments,
             };
@@ -350,7 +358,7 @@ impl Desk<'_> {
             }
             let out = Aside::new(&copies(self.cfg))?;
             let mut files = Vec::new();
-            let (tool, made, inputs) = if of.first == EWF {
+            let (tool, made, inputs) = if of.first.starts_with(EWF) {
                 let wanted = verified(shelf, &case, &from)?;
                 let document = document::get("copy").expect("the table of the programs has it");
                 let name = of.files[0].1.rsplit_once('.').map_or("image", |(stem, _)| stem);
@@ -493,6 +501,7 @@ mod tests {
             caller: "test",
             gone: Arc::default(),
             until: None,
+            hand: None,
         };
         let new = json!({ "title": "Constructed", "question": "?", "client": "Nobody", "synthetic": true });
         let case = desk.run("open_case", new).unwrap()["case"].clone();

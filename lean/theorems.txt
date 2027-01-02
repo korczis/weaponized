@@ -166,6 +166,12 @@ Weapon.Log.what_is_written_is_whole: propext
     Weapon.Log.what_is_written_is_whole {Hash Text : Type} [DecidableEq Hash] (hash : Log.Line Hash Text → Hash) (log : List (Log.Line Hash Text)) (texts : List Text) (w : Log.whole hash log = true) : Log.whole hash (Log.write hash log texts) = true
 Weapon.Log.whole_of_append: propext
     Weapon.Log.whole_of_append {Hash Text : Type} [DecidableEq Hash] (hash : Log.Line Hash Text → Hash) (newer older : List (Log.Line Hash Text)) (w : Log.whole hash (newer ++ older) = true) : Log.whole hash older = true
+Weapon.Opening.a_wrong_key_opens_nothing: propext
+    Weapon.Opening.a_wrong_key_opens_nothing (s : Opening.Seen) (h : s.wrong = true) : Opening.judge s ≠ Opening.State.opened
+Weapon.Opening.what_is_kept_is_unchanged_or_cannot_tell: propext
+    Weapon.Opening.what_is_kept_is_unchanged_or_cannot_tell (s : Opening.Seen) (h : Opening.judge s = Opening.State.opened) : s.ended = true ∧ s.opened = true ∧ s.changed = false ∧ s.wrong = false ∧ (s.intact = true ∨ s.tells = false)
+Weapon.Opening.without_the_check_nothing_is_kept: propext
+    Weapon.Opening.without_the_check_nothing_is_kept (s : Opening.Seen) (t : s.tells = true) (i : s.intact = false) : Opening.judge s ≠ Opening.State.opened
 Weapon.Seen.a_told_end_has_its_beginning: Classical.choice, Quot.sound, propext
     Weapon.Seen.a_told_end_has_its_beginning (whom n : Nat) (well : Bool) (log : List Seen.Line) (told : Seen.last whom well log = some n) : ∃ run newer old, log = newer ++ Seen.Line.ends run well :: old ∧ n = old.length + 1 ∧ Seen.Line.begins run whom ∈ old
 Weapon.Seen.an_end_counts_once: Classical.choice, Quot.sound, propext
@@ -174,6 +180,12 @@ Weapon.Seen.an_open_run_began: propext
     Weapon.Seen.an_open_run_began (log : List Seen.Line) (run whom : Nat) (h : (run, whom) ∈ Seen.opened log) : Seen.Line.begins run whom ∈ log
 Weapon.Seen.the_newest_end_is_told: Quot.sound, propext
     Weapon.Seen.the_newest_end_is_told (run whom : Nat) (well : Bool) (old : List Seen.Line) (fits : Seen.asking old run whom = true) : Seen.last whom well (Seen.Line.ends run well :: old) = some (old.length + 1)
+Weapon.Taking.no_cut_or_failed_one_is_taken: propext
+    Weapon.Taking.no_cut_or_failed_one_is_taken (s : Taking.Seen) (v : Bool) (h : Taking.judge s = Taking.End.cut ∨ Taking.judge s = Taking.End.failed) : Taking.taken (Taking.judge s) v = false
+Weapon.Taking.read_errors_are_told: propext
+    Weapon.Taking.read_errors_are_told (s : Taking.Seen) (h : s.errors = true) : Taking.judge s ≠ Taking.End.whole
+Weapon.Taking.what_is_taken_was_read_and_verified: propext
+    Weapon.Taking.what_is_taken_was_read_and_verified (s : Taking.Seen) (v : Bool) (h : Taking.taken (Taking.judge s) v = true) : s.stopped = false ∧ s.success = true ∧ s.hash = true ∧ s.size = true ∧ v = true
 Weapon.Tools.destroyer_never_asks: propext
     Weapon.Tools.destroyer_never_asks (r : Option Bool) (o : Option Tools.Effect) (named : Bool) : Tools.asks r (some true) o named = false
 Weapon.Tools.nothing_shown_without_introspect: propext

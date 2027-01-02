@@ -1,0 +1,17 @@
+ewfacquire 20140817
+
+Storage media information:
+Type:					RAW image
+Media size:				4.1 MB (4194304 bytes)
+Bytes per sector:			512
+
+Acquiry started at: Jan 02, 2027 06:48:46
+This could take a while.
+
+Acquiry failed at: Jan 02, 2027 06:48:46
+Unable to acquire input.
+libewf_segment_file_write_chunk: unable to write chunk: 31 data.
+libewf_write_io_handle_write_new_chunk: unable to write chunk data.
+libewf_handle_write_buffer: unable to write new chunk.
+imaging_handle_write_buffer: unable to write storage media buffer.
+ewfacquire_read_input: unable to write data to file.

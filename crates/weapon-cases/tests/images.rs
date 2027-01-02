@@ -53,6 +53,7 @@ fn record(segments: Vec<Segment>) -> Acquisition {
         missing: Vec::new(),
         vouched_from: "2026-01-01T00:00:00Z".into(),
         compared: Agrees::NotGiven,
+        run: None,
     }
 }
 

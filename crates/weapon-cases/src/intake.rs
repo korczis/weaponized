@@ -29,7 +29,8 @@ const LOOK: u64 = 64 << 20;
 /// Whether nobody waits any more.
 pub type Stop<'a> = &'a dyn Fn() -> bool;
 
-fn because<E: std::fmt::Display>(what: &str) -> impl Fn(E) -> String + '_ {
+/// What went wrong, with what it was about.
+pub fn because<E: std::fmt::Display>(what: &str) -> impl Fn(E) -> String + '_ {
     move |e| format!("{what}: {e}")
 }
 
@@ -49,7 +50,8 @@ fn room(needs: u64, free: u64) -> Result<(), String> {
     }
 }
 
-fn free(folder: &Path) -> io::Result<u64> {
+/// What a user may still write there.
+pub fn free(folder: &Path) -> io::Result<u64> {
     let told = rustix::fs::statvfs(folder)?;
     Ok(told.f_bavail.saturating_mul(told.f_frsize))
 }
@@ -239,7 +241,7 @@ fn unnamed() -> String {
 }
 
 /// Delete what a weapon that is gone left without a name.
-fn sweep(folder: &Path) {
+pub fn sweep(folder: &Path) {
     let all = std::fs::read_dir(folder).into_iter().flatten().flatten();
     for left in all {
         let name = left.file_name().into_string().unwrap_or_default();

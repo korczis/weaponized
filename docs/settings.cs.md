@@ -135,6 +135,9 @@ změně počítá znovu, takže plnit velmi dlouhý seznam po jedné položce tr
 | `groups.most_vertices` | musí být uvedené |
 | `intake` | nic |
 | `keep_jobs_days` | nic |
+| `key` | nic |
+| `key.env` | musí být uvedené |
+| `key.name` | musí být uvedené |
 | `library` | nic |
 | `library.alloc` | nic |
 | `library.begin` | nic |
@@ -154,6 +157,9 @@ změně počítá znovu, takže plnit velmi dlouhý seznam po jedné položce tr
 | `local_token` | nic |
 | `lookups` | `4` |
 | `max_depth` | `4` |
+| `medium` | nic |
+| `medium.name` | musí být uvedené |
+| `medium.path` | musí být uvedené |
 | `modes.elevated` | `false` |
 | `modes.exec` | `false` |
 | `modes.introspect` | `true` |

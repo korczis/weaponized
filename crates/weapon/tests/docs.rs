@@ -549,6 +549,8 @@ fn typed(operation: &str) -> &str {
         "read_evidence" => "case read",
         "take_over" => "case take",
         "working_copy" => "case copy",
+        "open_encrypted" => "case decrypt",
+        "acquire" => "case acquire",
         "source" => "case source",
         "state" => "case state",
         "review" => "case review",

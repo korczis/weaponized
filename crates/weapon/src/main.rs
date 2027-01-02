@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
@@ -547,14 +548,24 @@ fn approving(all: &serde_json::Value) -> String {
 /// Run an operation of weapon.
 fn answer(cfg: &Config, name: &str, input: serde_json::Value) -> anyhow::Result<serde_json::Value> {
     let (audit, caller) = (log(cfg), "cli");
-    // Whoever ends the command ends this process too.
-    let gone = Default::default();
+    // Whoever ends the command ends this process too, but for a program that works on a medium or with a key:
+    // that is stopped first, and the case says so.
+    let gone = Arc::<AtomicBool>::default();
+    #[cfg(unix)]
+    if ["acquire", "open_encrypted"].contains(&name) {
+        stop_when_told(&gone);
+    }
+    let tell = |done: u64, of: u64| {
+        let whole = of.max(1);
+        eprintln!("{done} bytes written of at most {of}, about {} %; an image is smaller where it compresses", done.saturating_mul(100) / whole);
+    };
     let desk = Desk {
         cfg,
         audit,
         caller,
         gone,
         until: None,
+        hand: Some(&tell),
     };
     let run = || desk.run(name, input);
     let answer = tokio::task::block_in_place(run).map_err(|why| with_file(cfg, why));
@@ -744,11 +755,17 @@ async fn main() -> anyhow::Result<()> {
     let programs = cfg.programs.clone();
     #[cfg(unix)]
     {
-        // The arsenal and the process that keeps a flow hear signals themselves, and join no program. A
+        // The arsenal, what works on a medium or with a key, and the process that keeps a flow hear signals
+        // themselves, and join no program. A
         // server hears them too, and ends its programs with all else that it runs.
         let hears = matches!(
             cli.command,
-            Command::Arsenal { .. } | Command::Serve | Command::Mcp
+            Command::Arsenal { .. }
+                | Command::Serve
+                | Command::Mcp
+                | Command::Case {
+                    what: case::Case::Acquire { .. } | case::Case::Decrypt { .. }
+                }
         );
         let joined = cfg.federation.iter().any(|e| !e.command.is_empty());
         let has_to_end = joined || matches!(cli.command, Command::React { .. });
@@ -759,6 +776,20 @@ async fn main() -> anyhow::Result<()> {
     let done = work(cli, cfg).await;
     tokio::task::block_in_place(|| programs.end());
     done
+}
+
+/// A signal is taken as the word that nobody waits any more. One that cannot be heard ends weapon as it always does.
+#[cfg(unix)]
+fn stop_when_told(gone: &Arc<AtomicBool>) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let kinds = [SignalKind::interrupt(), SignalKind::terminate()];
+    for mut told in kinds.into_iter().filter_map(|kind| signal(kind).ok()) {
+        let gone = gone.clone();
+        tokio::spawn(async move {
+            told.recv().await;
+            gone.store(true, Ordering::SeqCst);
+        });
+    }
 }
 
 /// A signal ends weapon as it always does, but its joined programs end first, each with its line in the

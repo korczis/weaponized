@@ -7,6 +7,7 @@
 //! configuration names. Nothing here embeds host-specific data, so the published engine stays generic
 //! and safe for a public repository.
 
+mod acquire;
 pub mod audit;
 pub mod capability;
 pub mod cases;
@@ -35,6 +36,7 @@ pub mod library;
 pub mod lookup;
 pub mod manifest;
 pub mod observation;
+mod opening;
 pub mod operations;
 pub mod plugin;
 #[allow(unsafe_code)] // the one file that may, see `[lints.rust]` in Cargo.toml

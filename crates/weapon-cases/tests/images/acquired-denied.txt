@@ -1,0 +1,14 @@
+ewfacquire 20140817
+
+Unable to open file(s) or device.
+libcfile_file_open_with_error_code: access denied to file: /media/denied.raw.
+libcfile_file_open: unable to open file.
+libbfio_file_io_handle_open: unable to open file: /media/denied.raw.
+libbfio_handle_open: unable to open handle.
+libbfio_internal_pool_open_handle: unable to open handle.
+libbfio_internal_pool_open: unable to open entry: 0.
+libbfio_pool_open: unable to open entry: 0.
+libsmraw_handle_open_file_io_pool: unable to open pool entry: 0.
+libsmraw_handle_open: unable to open handle using file IO pool.
+device_handle_open_smraw_input: unable to open raw input handle.
+device_handle_open_input: unable to open raw input.

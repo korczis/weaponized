@@ -202,7 +202,7 @@ The team follows [fig:order]. The steps are the work of people.
 
 The assessment leaves traces of its own, and somebody will find them later. What weapon starts stands in its [audit log](topic:audit-log) [before the program runs](test:weapon/log_first::a_program_that_starts_finds_its_own_line_in_the_log), with refused requests [and the reason](test:weapon-core/audit::tests::a_refusal_says_what_was_asked_and_why). [`audit`](op:audit) checks the chain. The log is a file of JSON lines [@jsonl]. It holds no output, and [reading the workspace leaves no line in it](test:experiments/invocation-log-requests), so the team saves its lists and scripts itself. How such a log becomes a timeline is the subject of [another paper](use-case:invocation-timeline).
 
-Acquiring an image, isolating the host, ending a process, decrypting a payload and repairing the damage belong to the responder. weapon does none of it.
+Acquiring an image, isolating the host, ending a process, decrypting a payload and repairing the damage belong to the responder. In this assessment weapon does none of it.
 '''
 cs = '''
 Tým postupuje podle [fig:order]. Kroky dělají lidé.
@@ -216,7 +216,7 @@ Tým postupuje podle [fig:order]. Kroky dělají lidé.
 
 I posouzení po sobě nechává stopy a někdo je jednou najde. Co weapon spustí, stojí v jeho [auditním logu](topic:audit-log) [dřív, než program poběží](test:weapon/log_first::a_program_that_starts_finds_its_own_line_in_the_log), a jsou tam i odmítnuté žádosti [s důvodem](test:weapon-core/audit::tests::a_refusal_says_what_was_asked_and_why). [`audit`](op:audit) zkontroluje řetěz. Log je soubor s řádky ve formátu JSON [@jsonl]. Výstup v něm není a [čtení pracovního adresáře v něm řádek nezanechá](test:experiments/invocation-log-requests), takže si tým soupisy a skripty ukládá sám. Jak z takového logu sestavit časovou osu, popisuje [text o časové ose](use-case:invocation-timeline).
 
-Pořídit obraz disku, izolovat stroj, ukončit proces, dešifrovat škodlivý kód a napravit škodu je věc zásahového týmu. weapon nic z toho nedělá.
+Pořídit obraz disku, izolovat stroj, ukončit proces, dešifrovat škodlivý kód a napravit škodu je věc zásahového týmu. weapon v tomto posouzení nic z toho nedělá.
 '''
 [sections.figure]
 caption = { en = "From the question to a sentence for the report; one confirmed sign ends the assessment and starts the response", cs = "Od otázky k větě ve zprávě; jediná potvrzená stopa posouzení ukončí a začíná reakce na incident" }
@@ -437,7 +437,7 @@ Nejlépe se hodí dřív, než nějaké podezření vznikne. Kdo má manifest ka
 en = '''
 It does not fit without a signed authorization, or when the host is not yours and you have no contract for it. weapon is for authorized systems only. A developer's host also holds the personal data of its user. Article 5 of the GDPR limits processing to what is necessary for the purpose [@gdpr], and in Czech law § 316 of the Labour Code sets conditions for an employer who monitors employees [@labour]. Whether they are met is a question for the client's lawyer, before the search begins.
 
-**It is no incident response.** weapon does not acquire an image, isolate a host, kill a process or decrypt anything, and it recognises no intruder. If one is active, containment comes before any estimate.
+**It is no incident response.** weapon does not isolate a host, kill a process or decrypt a payload, and it recognises no intruder. An image of a disk it takes [only for a person who starts it](topic:cases), and this assessment needs none. If one is active, containment comes before any estimate.
 
 **It is no chain of custody.** The [audit log](topic:audit-log) says what weapon was asked and how each call ended. It keeps no output, and most malformed requests leave no line, though a mistyped `invoke` does. It stands beside the evidence handling of the response team and does not replace it.
 
@@ -448,7 +448,7 @@ It does not fit without a signed authorization, or when the host is not yours an
 cs = '''
 Nehodí se bez podepsaného pověření nebo na stroj, který není váš a ke kterému nemáte smlouvu. weapon je jen pro autorizované systémy. Na vývojářském stroji jsou i osobní údaje toho, kdo s ním pracuje. Článek 5 GDPR omezuje zpracování na to, co je pro účel nezbytné [@gdpr], a v českém právu stanoví § 316 zákoníku práce podmínky pro zaměstnavatele, který zaměstnance sleduje [@labour]. Zda jsou splněny, je otázka pro právníka klienta, a to dřív, než hledání začne.
 
-**Není to reakce na incident.** weapon nepořizuje obraz disku, neizoluje stroj, neukončuje procesy, nic nedešifruje a vetřelce nepozná. Je-li některý právě aktivní, má izolace přednost před jakýmkoli odhadem.
+**Není to reakce na incident.** weapon neizoluje stroj, neukončuje procesy, nedešifruje škodlivý kód a vetřelce nepozná. Obraz disku pořídí [jen člověku, který ho spustí](topic:cases), a toto posouzení ho nepotřebuje. Je-li některý právě aktivní, má izolace přednost před jakýmkoli odhadem.
 
 **Není to řetězec správy důkazů.** [Auditní log](topic:audit-log) říká, oč byl weapon požádán a jak každé volání skončilo. Výstup neukládá a většina chybně zadaných žádostí řádek nezanechá, chybně zadaný `invoke` ano. Stojí vedle práce zásahového týmu s důkazy a nenahrazuje ji.
 
