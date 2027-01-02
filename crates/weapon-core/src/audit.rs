@@ -451,6 +451,12 @@ impl Audit {
         self.catch_up(Instant::now() + HURRY);
     }
 
+    /// End every program that [`Self::serving`] knows of at once. Nobody waits for it, and no line says what became of it.
+    pub fn kill(&self) {
+        self.running.leave();
+        self.running.stop(true);
+    }
+
     fn end_all(&self) {
         self.running.leave();
         for (hard, long) in LEAVE.into_iter().enumerate() {

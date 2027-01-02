@@ -619,6 +619,46 @@ impl Witness {
     }
 }
 
+/// A medium of which `acquire` may take an image. Callers learn its name alone.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Medium {
+    pub name: String,
+    /// The device, such as `/dev/sdb`, or a file. It is absolute and goes through no link.
+    #[serde(skip_serializing)]
+    pub path: PathBuf,
+}
+
+/// A key for `open_encrypted`. Callers learn its name alone.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Key {
+    pub name: String,
+    /// The variable that holds the key. Nothing that weapon starts gets it.
+    #[serde(skip_serializing)]
+    pub env: String,
+    #[serde(skip)]
+    pub key: Secret,
+}
+
+/// The entry with this name, or which names there are.
+fn named<'a, T>(
+    all: &'a [T],
+    of: fn(&T) -> &str,
+    (what, missed): (&str, &str),
+    name: &str,
+) -> Result<&'a T, String> {
+    all.iter().find(|one| of(one) == name).ok_or_else(|| {
+        let known: Vec<_> = all.iter().map(of).collect();
+        match known.is_empty() {
+            true => {
+                format!("the configuration names no {what}; the operator writes one as [[{what}]]")
+            }
+            false => format!("no {what} {missed}; there are {}", known.join(", ")),
+        }
+    })
+}
+
 /// Full configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -665,6 +705,14 @@ pub struct Config {
     /// The folder whose files `take_over` may copy into a case, such as images of disks. Empty: none. It may not
     /// lie in a tree that weapon examines.
     pub intake: PathBuf,
+    /// The most bytes that `open_encrypted` keeps of one content. A small file can hold one that fills any disk.
+    pub most_opened: u64,
+    /// The media of which `acquire` may take an image. None unless they are named here.
+    #[serde(rename = "medium", skip_serializing_if = "Vec::is_empty")]
+    pub media: Vec<Medium>,
+    /// The keys that `open_encrypted` may use. None unless they are named here.
+    #[serde(rename = "key", skip_serializing_if = "Vec::is_empty")]
+    pub keys: Vec<Key>,
     /// After how many days a job of nmap or of a flow is deleted once nothing of it runs. Without it
     /// every job is kept.
     pub keep_jobs_days: Option<NonZeroU16>,
@@ -720,6 +768,9 @@ impl Default for Config {
             script: ScriptLimits::default(),
             audit_log: PathBuf::from(".weapon/audit.jsonl"),
             intake: PathBuf::new(),
+            media: Vec::new(),
+            keys: Vec::new(),
+            most_opened: 4 << 30,
             keep_jobs_days: None,
             rhai_dir: PathBuf::from(".weapon/scripts"),
             plugins_dir: PathBuf::new(),
@@ -953,7 +1004,8 @@ impl Config {
             None => Config::default(),
         };
         cfg.apply_env().map_err(anyhow::Error::msg)?;
-        cfg.principals_fit().map_err(anyhow::Error::msg)?;
+        let fit = cfg.principals_fit().and_then(|()| cfg.names_fit());
+        fit.map_err(anyhow::Error::msg)?;
         cfg.root = expand_tilde(&cfg.root);
         Ok(cfg)
     }
@@ -983,6 +1035,9 @@ impl Config {
             if let Some(v) = env_text(&one.token_env)? {
                 one.token = v.into();
             }
+        }
+        for one in &mut self.keys {
+            one.key = env_text(&one.env)?.unwrap_or_default().into();
         }
         if let Some(v) = env_text("WEAPON_LIVE_ORIGINS")? {
             self.live_origins = v.split_whitespace().map(String::from).collect();
@@ -1082,7 +1137,75 @@ impl Config {
         let mut all = secrets(&self.federation);
         let own = self.principals.iter().map(|p| p.token_env.clone());
         all.extend(own.filter(|name| !name.is_empty()));
+        all.extend(self.keys.iter().map(|k| k.env.clone()));
         all
+    }
+
+    pub(crate) fn medium(&self, name: &str) -> Result<&Medium, String> {
+        let missed = format!("`{name}`");
+        named(&self.media, |m| &m.name, ("medium", &missed), name)
+    }
+
+    /// What was asked for is not repeated. Somebody may have written the key itself where its name belongs.
+    pub(crate) fn key(&self, name: &str) -> Result<&Key, String> {
+        named(&self.keys, |k| &k.name, ("key", "with that name"), name)
+    }
+
+    /// Whether the media and the keys can be told apart, and whether a key stays with weapon.
+    fn names_fit(&self) -> Result<(), String> {
+        let wrong = |what: &str, name: &str, why: &str| Err(format!("the {what} `{name}` {why}"));
+        let mut seen = BTreeSet::new();
+        for one in &self.media {
+            if !weapon_verify::statement::is_name(&one.name) || !seen.insert(&one.name) {
+                return wrong(
+                    "medium",
+                    &one.name,
+                    "needs a `name` of its own, of letters, digits and . _ @ -",
+                );
+            }
+            if !one.path.is_absolute() {
+                return wrong("medium", &one.name, "needs a `path` that begins with /");
+            }
+        }
+        let others = Self {
+            keys: Vec::new(),
+            ..self.clone()
+        }
+        .secrets();
+        let passed = self.federation.iter().flat_map(|r| &r.pass_env);
+        let mut used: BTreeSet<&String> = others.iter().chain(passed).collect();
+        seen.clear();
+        for one in &self.keys {
+            if !weapon_verify::statement::is_name(&one.name) || !seen.insert(&one.name) {
+                return wrong(
+                    "key",
+                    &one.name,
+                    "needs a `name` of its own, of letters, digits and . _ @ -",
+                );
+            }
+            // One program or another gets these, or finds them in its surroundings.
+            let common = ["PATH", "TZ", "XDG_CONFIG_HOME", crate::capability::CHILD]
+                .iter()
+                .chain(&weapon_verify::PASSED)
+                .any(|name| *name == one.env)
+                || one.env.starts_with("LC_");
+            let odd = one.env.is_empty() || one.env.contains(['=', '\0']);
+            if odd || common || !used.insert(&one.env) {
+                return wrong(
+                    "key",
+                    &one.name,
+                    "needs in `env` a variable that has no other use",
+                );
+            }
+            if one.key.reveal().contains(['\n', '\r']) {
+                return wrong(
+                    "key",
+                    &one.name,
+                    "has a line break in its variable, and a program reads one line",
+                );
+            }
+        }
+        Ok(())
     }
 
     /// Whether the principals can be told apart, and whether their tokens stay with weapon.
@@ -1260,6 +1383,74 @@ mod tests {
             .unwrap_err()
             .contains("that `intake` names"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_medium_and_a_key_have_a_name_and_a_place_of_their_own() {
+        let fit = |text: &str| {
+            let mut cfg: Config = toml::from_str(text).unwrap();
+            for one in &mut cfg.keys {
+                one.key = "one\nline".replace('\n', &one.name[1..]).into();
+            }
+            cfg.names_fit().map(|()| cfg)
+        };
+        let medium =
+            |name: &str, path: &str| format!("[[medium]]\nname = '{name}'\npath = '{path}'\n");
+        let key = |name: &str, env: &str| format!("[[key]]\nname = '{name}'\nenv = '{env}'\n");
+        let server = "[[federation]]\nname = 'a'\ncommand = ['a']\npass_env = ['TZ']\n";
+        let all = [
+            medium("one", "/dev/one"),
+            key("a", "A_KEY"),
+            key("b", "B_KEY"),
+        ]
+        .concat();
+        let cfg = fit(&all).unwrap();
+        assert_eq!(cfg.medium("one").unwrap().path, Path::new("/dev/one"));
+        assert_eq!(cfg.key("b").unwrap().env, "B_KEY");
+        assert_eq!(
+            cfg.key("c").unwrap_err(),
+            "no key with that name; there are a, b"
+        );
+        assert!(cfg.secrets().contains(&"A_KEY".into()));
+        let none = Config::default().medium("one").unwrap_err();
+        assert!(none.contains("names no medium") && none.contains("[[medium]]"));
+        // Neither the place nor the variable is told, and the key least of all.
+        let told = format!("{} {:?}", serde_json::to_string(&cfg).unwrap(), cfg.keys);
+        let own = ["/dev/one", "oneline"].map(|own| told.contains(own));
+        assert_eq!(own, [false; 2], "{told}");
+        let odd: &std::ffi::OsStr = std::os::unix::ffi::OsStrExt::from_bytes(b"\xff");
+        std::env::set_var("WEAPON_TEST_ODD_KEY", odd);
+        let mut odd: Config = toml::from_str(&key("odd", "WEAPON_TEST_ODD_KEY")).unwrap();
+        assert!(odd.apply_env().unwrap_err().contains("WEAPON_TEST_ODD_KEY"));
+        for (text, why) in [
+            (medium("", "/a"), "a `name`"),
+            ([medium("a", "/a"), medium("a", "/b")].concat(), "a `name`"),
+            (medium("a", "b"), "begins with /"),
+            (key("a b", "K"), "a `name`"),
+            ([key("a", "K"), key("a", "L")].concat(), "a `name`"),
+            ([key("a", "K"), key("b", "K")].concat(), "no other use"),
+            (key("a", ""), "no other use"),
+            (key("a", "K=L"), "no other use"),
+            (key("a", "PATH"), "no other use"),
+            (key("a", "LC_ALL"), "no other use"),
+            (key("a", "HOME"), "no other use"),
+            (key("a", "USER"), "no other use"),
+            (key("a", "SSH_AUTH_SOCK"), "no other use"),
+            (key("a", "TZ"), "no other use"),
+            (key("a", "WEAPON_CHILD"), "no other use"),
+            (key("a", "WEAPON_TOKEN"), "no other use"),
+            (
+                [server.to_string(), key("a", "TZ")].concat(),
+                "no other use",
+            ),
+        ] {
+            let told = fit(&text).unwrap_err();
+            assert!(told.contains(why), "{text}: {told}");
+        }
+        let mut cfg = cfg;
+        cfg.keys[0].key = "two\nlines".into();
+        let told = cfg.names_fit().unwrap_err();
+        assert!(told.contains("one line") && !told.contains("two"), "{told}");
     }
 
     #[test]

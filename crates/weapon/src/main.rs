@@ -17,6 +17,7 @@ use std::cell::RefCell;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Instant;
 
@@ -419,8 +420,7 @@ fn arsenal(
         let exit = weapon_flow::guard(cleared, turn(Turn::guard)?).map_err(anyhow::Error::msg)?;
         std::process::exit(exit);
     }
-    let mut guard = std::process::Command::new(std::env::current_exe()?);
-    guard.arg("--guarded").args(std::env::args_os().skip(1));
+    let guard = guard_of(cfg)?;
     // Judged here too, so that a refusal is told before a turn is taken or a job is made. The guard
     // does not take this word for it.
     if let Some(keeping) = kept.filter(|k| !k.waits) {
@@ -560,15 +560,29 @@ fn approving(all: &serde_json::Value) -> String {
 
 /// Run an operation of weapon.
 fn answer(cfg: &Config, name: &str, input: serde_json::Value) -> anyhow::Result<serde_json::Value> {
-    let (audit, caller) = (log(cfg), "cli");
-    // Whoever ends the command ends this process too.
-    let gone = Default::default();
+    let (mut audit, caller) = (log(cfg), "cli");
+    // Whoever ends the command ends this process too, but for a program that works on a medium or with a key:
+    // that is stopped first, and the case says so.
+    let gone = Arc::<AtomicBool>::default();
+    #[cfg(unix)]
+    if ["acquire", "open_encrypted"].contains(&name) {
+        audit = audit.serving();
+        stop_when_told(&gone, &audit);
+    }
+    let tell = |done: u64, of: u64| {
+        let whole = of.max(1);
+        // A terminal that is gone takes no words, and the program goes on.
+        let _ = writeln!(std::io::stderr(), "{done} bytes written of at most {of}, about {} %; an image is smaller where it compresses", done.saturating_mul(100) / whole);
+    };
+    // What weapon started for somebody else is no person, though it stands at a command line too.
+    let person = std::env::var_os(weapon_core::capability::CHILD).is_none();
     let desk = Desk {
         cfg,
         audit,
         caller,
         gone,
         until: None,
+        hand: person.then_some(&tell),
     };
     let run = || desk.run(name, input);
     let answer = tokio::task::block_in_place(run).map_err(|why| with_file(cfg, why));
@@ -676,6 +690,16 @@ fn keeping(text: &str) -> Result<Keeping, serde_json::Error> {
     serde_json::from_str(text)
 }
 
+/// weapon once more with the same words, as the guard of what they start. It opens nothing, so it gets no key.
+fn guard_of(cfg: &Config) -> std::io::Result<std::process::Command> {
+    let mut guard = std::process::Command::new(std::env::current_exe()?);
+    guard.arg("--guarded").args(std::env::args_os().skip(1));
+    for key in &cfg.keys {
+        guard.env_remove(&key.env);
+    }
+    Ok(guard)
+}
+
 /// Every active program of the arsenal is a server that a `[[federation]]` entry may name.
 fn add_locals(cfg: &mut Config, cli: &Cli) -> anyhow::Result<()> {
     let mut args = Vec::new();
@@ -684,10 +708,12 @@ fn add_locals(cfg: &mut Config, cli: &Cli) -> anyhow::Result<()> {
             args.extend([name.into(), std::path::absolute(path)?.into_os_string()]);
         }
     }
+    let keys: Vec<_> = cfg.keys.iter().map(|k| k.env.clone()).collect();
+    let passed = std::env::vars_os().filter(|(name, _)| keys.iter().all(|key| *name != **key));
     let again = Again {
         program: std::env::current_exe()?,
         args,
-        vars: std::env::vars_os().collect(),
+        vars: passed.collect(),
         counted: Arc::default(),
     };
     let run = again.clone();
@@ -743,6 +769,8 @@ async fn main() -> anyhow::Result<()> {
 
     // MCP speaks JSON-RPC on stdout; keep logs on stderr only.
     tracing_subscriber::fmt()
+        // It would tell of a stderr that is gone on that stderr, and panic.
+        .log_internal_errors(false)
         .with_writer(std::io::stderr)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -759,11 +787,17 @@ async fn main() -> anyhow::Result<()> {
     let programs = cfg.programs.clone();
     #[cfg(unix)]
     {
-        // The arsenal and the process that keeps a flow hear signals themselves, and join no program. A
+        // The arsenal, what works on a medium or with a key, and the process that keeps a flow hear signals
+        // themselves, and join no program. A
         // server hears them too, and ends its programs with all else that it runs.
         let hears = matches!(
             cli.command,
-            Command::Arsenal { .. } | Command::Serve | Command::Mcp
+            Command::Arsenal { .. }
+                | Command::Serve
+                | Command::Mcp
+                | Command::Case {
+                    what: case::Case::Acquire { .. } | case::Case::Decrypt { .. }
+                }
         );
         let joined = cfg.federation.iter().any(|e| !e.command.is_empty());
         let has_to_end = joined || matches!(cli.command, Command::React { .. });
@@ -774,6 +808,37 @@ async fn main() -> anyhow::Result<()> {
     let done = work(cli, cfg).await;
     tokio::task::block_in_place(|| programs.end());
     done
+}
+
+/// Whether weapon was told, as by `nohup`, to stay when its terminal closes. What ignores a signal hands that on to what
+/// it starts, and a shell cannot change it.
+#[cfg(unix)]
+fn stays() -> bool {
+    let mut asked = std::process::Command::new("/bin/sh");
+    asked.env_clear().args(["-c", "kill -HUP $$; exit 3"]);
+    asked.status().is_ok_and(|end| end.code() == Some(3))
+}
+
+/// A signal is taken as the word that nobody waits any more, and so is a terminal that closes. A second one ends weapon
+/// at once, with the programs it started: one of them may hang where no signal reaches it. One that cannot be heard ends
+/// weapon as it always does.
+#[cfg(unix)]
+fn stop_when_told(gone: &Arc<AtomicBool>, audit: &Audit) {
+    use tokio::signal::unix::{signal, SignalKind};
+    let mut kinds = vec![SignalKind::interrupt(), SignalKind::terminate()];
+    kinds.extend((!stays()).then(SignalKind::hangup));
+    let heard = |kind| signal(kind).ok().map(|told| (kind, told));
+    for (kind, mut told) in kinds.into_iter().filter_map(heard) {
+        let (gone, audit) = (gone.clone(), audit.clone());
+        tokio::spawn(async move {
+            told.recv().await;
+            while !gone.swap(true, Ordering::SeqCst) {
+                told.recv().await;
+            }
+            audit.kill();
+            std::process::exit(128 + kind.as_raw_value());
+        });
+    }
 }
 
 /// A signal ends weapon as it always does, but its joined programs end first, each with its line in the
@@ -964,8 +1029,7 @@ async fn work(cli: Cli, cfg: Config) -> anyhow::Result<()> {
             plan,
         } => {
             if let Some(keeping) = &cli.kept {
-                let mut guard = std::process::Command::new(std::env::current_exe()?);
-                guard.arg("--guarded").args(std::env::args_os().skip(1));
+                let guard = guard_of(&cfg)?;
                 let keep = || match cli.guarded {
                     true => {
                         weapon_flow::flow::guard(&cfg, keeping, std::io::stdin(), std::io::stdout())

@@ -133,6 +133,7 @@ fn correlated(asked: &Value) -> Value {
         caller,
         gone: Default::default(),
         until: None,
+        hand: None,
     }
     .run("correlate", input);
     std::fs::remove_dir_all(dir).unwrap();

@@ -1,4 +1,4 @@
-<!-- of: d27c6482 -->
+<!-- of: 5d47165f -->
 # Případy: od podkladů ke zprávě
 
 *[English](cases.md)*
@@ -217,7 +217,15 @@ obrazů disku a záznamů provozu níže, ani žádný váš argument, nemůže 
 | `image` | [ewfverify](https://github.com/libyal/libewf) | `ewfverify -q -d sha256 image.E01` |
 | `recording` | [capinfos](https://www.wireshark.org/docs/man-pages/capinfos.html) | `capinfos -M -A recording` |
 | `copy` | [ewfexport](https://github.com/libyal/libewf) | `ewfexport -q -u -f raw -t - image.E01` |
+| `acquire` | [ewfacquire](https://github.com/libyal/libewf) | `ewfacquire -u -d sha256 -c deflate:fast -f encase6 -S 17179869184 -C weapon -D none -e none -E none -N none -o {offset} -B {bytes} -t image {medium}` |
+| `acquired` | [ewfverify](https://github.com/libyal/libewf) | `ewfverify -d sha256 image.E01` |
+| `openpgp` | [gpg](https://www.gnupg.org/documentation/manuals/gnupg/) | `gpg --homedir . --no-options --batch --no-tty --no-autostart --no-keyring --trust-model always --no-random-seed-file --lock-never --disable-dirmngr --skip-verify --pinentry-mode loopback --status-fd 2 --passphrase-fd 0 -d encrypted` |
+| `pdf_key` | [qpdf](https://qpdf.readthedocs.io/en/stable/) | `qpdf --requires-password --password-file=- encrypted` |
+| `pdf_open` | [qpdf](https://qpdf.readthedocs.io/en/stable/) | `qpdf --password-file=- --decrypt encrypted -` |
 <!-- /derived -->
+
+`copy` a řádky za ním nejsou čtečky, patří k operacím níže. `acquire` je jediný z těchto programů, který zapisuje soubory, a to do nové složky, a který dostane cestu k
+médiu, tu z konfigurace.
 
 ```sh
 weapon case read CASE a4 pdf                       # text po stránkách: cituje se jako a5#P2
@@ -241,7 +249,8 @@ weapon providers                                   # které z programů jsou tu 
 
 ### Obraz disku nebo záznam síťového provozu
 
-weapon žádný obraz nepořizuje a provoz nezaznamenává. Převezme, co pořídil někdo jiný, nechá to zkontrolovat osvědčeným programem a vytvoří pracovní kopii.
+weapon provoz nezaznamenává. Převezme, co pořídil někdo jiný, nechá to zkontrolovat osvědčeným programem a vytvoří pracovní kopii. Jak obraz pořídí sám,
+stojí [níže](#vlastní-obraz-média).
 
 ```sh
 weapon case take CASE disk.E01 --kind physical_image --source "the client" --by "an analyst" \
@@ -286,7 +295,81 @@ Od okamžiku v `vouched_from` weapon ručí za to, že se bajty nezměnily. O do
   a na obsah.
 - Nainstaluje je `brew install libewf wireshark` nebo `apt-get install ewf-tools wireshark-common`.
 - Jiné podoby obrazů, třeba prostou kopii nebo AFF4, weapon uloží a zkopíruje jako soubor. U prosté kopie `--reference` hned porovná SHA-256. Zašifrované
-  médium zůstane zašifrované: otevřít ho weapon neumí.
+  médium zůstane zašifrované: otevřít ho weapon neumí. Jednotlivý zašifrovaný soubor je [jiná věc](#zašifrovaný-soubor).
+
+### Vlastní obraz média
+
+Médium pojmenujte v konfiguraci. Cestu žádný volající zadat nemůže.
+
+```toml
+[[medium]]
+name = "evidence-stick"
+path = "/dev/sdb"
+```
+
+```sh
+weapon case acquire CASE evidence-stick --source "the client" --by "an analyst" \
+    --write-protection "a hardware write blocker"
+weapon case acquire CASE evidence-stick --source "the client" --by "an analyst" \
+    --write-protection "a hardware write blocker" --start PLAN
+```
+
+První příkaz zjistí jen velikost média. Ukáže sektory, program a kde leží, potřebné místo a čas a v `plan` otisk toho všeho. Druhý obraz pořídí, ale jen když
+se od té doby nic z toho nezměnilo. HTTP, MCP i Rhai plán ukážou bez otisku a nikdy ho nespustí. Nespustí ho ani agent, který se prokáže vlastním tokenem, ani příkaz, který spustil sám weapon,
+třeba přes `sh()`.
+
+- `ewfacquire` čte médium do nové složky a weapon každou sekundu hlásí, kolik je zapsáno. Obraz pak přečte `ewfverify`. Když v něm najde tolik bajtů, kolik se mělo číst, a stejný
+  hash, případ obraz převezme i s ověřením a `weapon case copy` funguje hned. Když ověření někdo zastaví, odpověď řekne právě to a případ obraz nepřevezme.
+- Sektory, které přečíst nešly, jmenuje `read_errors` tak, jak je ohlásil program. Obraz je pak neúplný.
+- **Jak bylo médium chráněné, říkáte vy.** weapon ho otevírá jen pro čtení, ale připojené médium může měnit i operační systém. Použijte blokátor zápisu.
+- Vyšší oprávnění si weapon nebere. Když váš účet zařízení číst nesmí, odpověď je `denied`. Dejte mu právo číst toto jediné zařízení a nespouštějte weapon jako root.
+- Čtení zastaví Ctrl-C i zavřený terminál, pokud jste weapon nespustili přes `nohup`. Obraz z něj nevznikne, zapsané se smaže a v případu zůstane, že se o to někdo pokusil. Když program na vadném médiu uvázne, druhé Ctrl-C ukončí weapon hned a případ se o tom nedozví. Navázat se nedá, protože by části pocházely ze dvou okamžiků.
+- `--offset` a `--bytes` přečtou jen část, vždy v násobcích 512. Část média, oddíl jako `/dev/sdb1` nebo soubor místo zařízení je `logical_export` a `--consistency` musí říct, zda se mezitím měnil.
+- Na macOS weapon ne vždy pozná, zda je zařízení celé médium. Plán i záznam pak říkají „the device that was named“, tedy zařízení, které někdo pojmenoval.
+- Potřebuje místo na dvojnásobek velikosti a ještě trochu navíc. Kolik to je a po jaké době se program zastaví, říká plán.
+- **Člověka od programu v shellu weapon nerozezná.** Program, který běží pod vaším účtem a neprokáže se tokenem, může spustit totéž co vy.
+- **Výměnu média za jiné stejně velké weapon nepozná**, když k ní dojde mezi plánem a spuštěním. Než čtení spustíte, podívejte se, které médium je připojené. Nepozná ani jiný program stejné verze na stejném místě.
+- Když někdo ukončí násilím sám weapon, zůstane zapsané ve skryté složce vedle logu, dokud weapon případy znovu neotevře. Pak ji smaže. Na souborovém systému bez zámků tam zůstane.
+
+Proč to tak je a co to nepozná, stojí v [ADR 0032](adr/0032-a-medium-is-read-by-a-person-and-a-key-is-only-used.md).
+
+### Zašifrovaný soubor
+
+weapon otevře zprávu OpenPGP její frází a PDF jeho heslem, pokud klíč máte a smíte ho použít. Nic nehádá a bez klíče žádnou ochranu neodstraní.
+Klíč pojmenujte v konfiguraci a při spuštění weaponu ho vložte do proměnné:
+
+```toml
+[[key]]
+name = "archive"
+env = "ARCHIVE_KEY"
+```
+
+```sh
+ARCHIVE_KEY="$(security find-generic-password -s SERVICE -w)" weapon case decrypt CASE a1 \
+    --key archive --by "an analyst" --right "The owner gave us the key and consented in writing"
+```
+
+Pište jméno klíče, nikdy samotný klíč. Jméno, které v konfiguraci není, weapon neopakuje a do logu ho nezapíše.
+
+Klíč dostane `gpg` nebo `qpdf` na standardní vstup. Není v žádném argumentu, souboru, logu ani odpovědi a případ si uloží jen jeho jméno. Obsah je pracovní kopie: leží mimo případ
+a originál zůstává zašifrovaný. `--right` se uloží jako vaše tvrzení. Jak to dopadlo, říká `state`:
+
+| `state` | Co znamená |
+| --- | --- |
+| `opened` | Obsah je k dispozici. `change_would_show` říká, zda by formát změnu prozradil. OpenPGP ano, PDF ne. |
+| `wrong_key` | Klíč soubor neotevře, nebo někdo změnil jeho začátek. Jiný klíč se nezkouší. Některá PDF se otevřou bez hesla a heslo mají jen pro svého vlastníka. |
+| `no_key` | Proměnná s tímto klíčem nebyla při spuštění weaponu nastavená, nebo byla prázdná. |
+| `changed` | Není to, co se zašifrovalo, nebo část chybí. `gpg` to pozná až na konci, proto se zapsané smaže. |
+| `unreadable` | Soubor může být useknutý nebo poškozený, nebo je to stará zpráva bez kontroly změn. Nezůstane ani to, co by `qpdf` musel opravit. Platí to i tehdy, když `gpg` řekl víc, než z něj weapon čte. |
+| `limit_exceeded` | Obsah je větší, než dovoluje `most_opened` v konfiguraci. Nic z něj nezůstalo. |
+| `several` | V souboru je víc zpráv OpenPGP a weapon otevře jen soubor s jednou. |
+| `not_encrypted`, `public_key`, `not_known` | Klíč nepotřebuje, potřebuje soukromý klíč, se kterým weapon nepracuje, nebo jde o jiný formát. |
+
+Když se soubor neotevřel, odpověď uvede i kód, kterým program skončil, a jeho první řádek. Ta slova jsou pro vás, weapon podle nich nerozhoduje.
+
+Co v souboru stojí za zprávou nebo za koncem PDF, v obsahu není. Každé volání vytvoří další kopii, nepotřebné proto mažte.
+
+Když program chybí, výsledek je `dependency_missing`. Nainstaluje je `brew install libewf gnupg qpdf` nebo `apt-get install ewf-tools gnupg qpdf`.
 
 ## Kde leží a kdo ho přečte
 

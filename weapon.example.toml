@@ -26,6 +26,11 @@ audit_log = ".weapon/audit.jsonl"
 # `modules_dir`, because a file there may be anybody's. Without this line nothing is taken over. Default: none.
 # intake = "~/weapon-intake"
 
+# The most bytes that `weapon case decrypt` keeps of one content. Three hundred bytes can hold a content of hundreds of
+# megabytes, so the free space of the disk is no bound that protects it. What is larger is told as
+# `limit_exceeded`, and nothing of it is kept. Default: 4294967296, which is 4 GiB.
+# most_opened = 4294967296
+
 # After how many days a job of nmap or of a flow is deleted: its folder beside the log tells of
 # somebody's network. It happens when the next scan of nmap or the next flow starts, and never to a
 # job of which something may still run. Without this line every job is kept. Default: none.
@@ -318,6 +323,19 @@ effects = { receiver = "read", spectrum = "read", devices = "read", emissions = 
 # kind = "agent"
 # for = "analyst"
 # token_env = "TOKEN_OF_ASSISTANT"
+
+# A medium of which `weapon case acquire` may take an image: a device, or a file. Callers learn the name and never
+# the path, which is absolute and goes through no link. A person starts it at the command line, and the account
+# that runs weapon needs the right to read it. Default: none.
+# [[medium]]
+# name = "evidence-stick"
+# path = "/dev/sdb"
+
+# A key for `weapon case decrypt`. It stands in the variable that `env` names, never in this file, and no program
+# gets that variable: the key goes in on the standard input. It is one line. Default: none.
+# [[key]]
+# name = "archive"
+# env = "ARCHIVE_KEY"
 
 # Who signs how many lines a case has and the hash of the last, with a key that weapon does not have. The
 # `command` reads a statement and answers it with a signature, such as `weapon-verify witness` on another

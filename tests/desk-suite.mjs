@@ -4,9 +4,9 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { accessible, overflow, WAIT } from './site-suite.mjs';
 import { weapon } from './weapon-server.mjs';
 
@@ -280,9 +280,10 @@ async function registers(r, lang, { server }) {
 export async function deskHanded(r, l) {
   const { page, it } = r;
   const [ann, bot] = ['ann_'.repeat(9), 'bot_'.repeat(9)];
-  Object.assign(process.env, { WEAPON_E2E_ANN: ann, WEAPON_E2E_BOT: bot });
   // Another machine, as far as a test has one: weapon starts nothing that lies in the tree it examines.
-  const far = mkdtempSync(join(tmpdir(), 'weapon-far-'));
+  const far = realpathSync(mkdtempSync(join(tmpdir(), 'weapon-far-')));
+  const { PATH } = process.env;
+  Object.assign(process.env, { WEAPON_E2E_ANN: ann, WEAPON_E2E_BOT: bot, WEAPON_E2E_KEY: 'a constructed key', PATH: `${join(far, 'bin')}${delimiter}${PATH}` });
   const server = await weapon({ local: r.token, config: () => {
     const [key, client] = ['key', 'client'].map((name) => {
       execFileSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-C', '', '-f', join(far, name)]);
@@ -300,6 +301,17 @@ cat asked asked.sig
     chmodSync(join(far, 'witness'), 0o755);
     mkdirSync(join(far, 'intake'));
     writeFileSync(join(far, 'intake/disk.raw'), 'a constructed disk');
+    // What they print of themselves, and one key that opens: how the real ones answer is asked elsewhere.
+    mkdirSync(join(far, 'bin'));
+    writeFileSync(join(far, 'bin/ewfacquire'), '#!/bin/sh\necho "ewfacquire 20140817"\n', { mode: 0o755 });
+    writeFileSync(join(far, 'bin/qpdf'), `#!/bin/sh
+[ "$1" = --version ] && { echo 'qpdf version 12.0.0'; exit 0; }
+IFS= read -r key
+[ "$1" = --requires-password ] && { [ "$key" = 'a constructed key' ] && exit 3; exit 0; }
+echo 'the constructed content'
+`, { mode: 0o755 });
+    writeFileSync(join(far, 'medium.raw'), Buffer.alloc(4096));
+    writeFileSync(join(far, 'closed.raw'), Buffer.alloc(4096), { mode: 0 });
     return `intake = '${join(far, 'intake')}'
 [[principal]]
 id = 'ann'
@@ -310,6 +322,18 @@ id = 'assistant'
 kind = 'agent'
 for = 'ann'
 token_env = 'WEAPON_E2E_BOT'
+[[medium]]
+name = 'stick'
+path = '${join(far, 'medium.raw')}'
+[[medium]]
+name = 'closed'
+path = '${join(far, 'closed.raw')}'
+[[key]]
+name = 'archive'
+env = 'WEAPON_E2E_KEY'
+[[key]]
+name = 'unset'
+env = 'WEAPON_E2E_UNSET'
 [[witness]]
 name = 'far-away'
 key = '${key}'
@@ -419,7 +443,43 @@ key = '${client}'
     assert.equal(readFileSync(join(await it('copied').locator('code').first().textContent(), 'disk.raw'), 'utf8'), 'a constructed disk');
     assert.ok(await overflow(page) <= 0, 'a working copy is wider than a phone');
     await accessible(page, `${l.lang} /console, a working copy`);
+
+    // An encrypted file: a key that was not given opens nothing, and one that was opens it once.
+    await op('add_evidence', { case: id, name: 'sealed.pdf', media: 'application/pdf', source: 'the client', text: '%PDF-1.7 constructed' });
+    await hands(r, server).part('artifacts');
+    await it('act', 'refresh').last().click();
+    await idle();
+    const sealed = (await op('case', { case: id, view: 'artifacts' })).shown.at(-1).id;
+    const right = { by: 'an analyst', right: 'The owner consented in writing' };
+    await send(await fold('decrypt', it('artifact', sealed)), { key: 'unset', ...right });
+    await page.locator('[data-run]').first().waitFor({ timeout: WAIT });
+    await idle();
+    assert.equal(await it('copied').count(), 0, 'nothing was opened, and the page says that it was');
+    await hands(r, server).part('artifacts');
+    await send(await fold('decrypt', it('artifact', sealed)), { key: 'archive', ...right });
+    await it('copied').waitFor({ timeout: WAIT });
+    await idle();
+    assert.equal(readFileSync(join(await it('copied').locator('code').first().textContent(), 'sealed.pdf'), 'utf8'), 'the constructed content\n');
+
+    // The plan of an acquisition, and the command for a person. The page itself starts none.
+    await hands(r, server).part('artifacts');
+    form = await fold('acquire');
+    assert.equal(await form.locator('[data-field=start], [data-field=plan]').count(), 0);
+    const about = { source: 'the client', by: 'an analyst', write_protection: 'none', consistency: 'not known' };
+    await send(form, { medium: 'closed', ...about });
+    await it('planned', 'false').locator('[data-limits]').waitFor({ timeout: WAIT });
+    await idle();
+    form = await fold('acquire');
+    await send(form, { medium: 'stick', source: "the client's desk", by: 'an analyst', write_protection: 'none', consistency: 'nobody writes to it' });
+    await it('planned', 'true').waitFor({ timeout: WAIT });
+    await idle();
+    assert.match(await it('planned').textContent(), /weapon case acquire \S+ 'stick' --source 'the client'\\''s desk' --by 'an analyst' --write-protection 'none' --consistency 'nobody writes to it' --offset '0' --bytes '4096'/);
+    assert.doesNotMatch(await it('planned').textContent(), /[0-9a-f]{64}/, 'the page shows the hash that starts an acquisition');
+    assert.ok(await overflow(page) <= 0, 'the plan of an acquisition is wider than a phone');
+    await accessible(page, `${l.lang} /console, the plan of an acquisition`);
+    await r.shot('case-acquire');
   } finally {
+    process.env.PATH = PATH;
     server.end();
     rmSync(far, { recursive: true });
   }

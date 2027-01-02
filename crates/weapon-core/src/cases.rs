@@ -12,6 +12,7 @@ use weapon_cases::case::{Artifact, Made, Method, Run};
 use weapon_cases::document::Beside;
 use weapon_cases::item::{self, Course, Holds, State, KINDS};
 use weapon_cases::pack::{self, PACKS};
+use weapon_cases::read::Part;
 use weapon_cases::report::{clear, Language};
 use weapon_cases::{document, read, store, By, Case, Cases, Item, Opened, Outcome, Review};
 
@@ -421,7 +422,11 @@ impl Desk<'_> {
     pub(crate) fn shelf(&self) -> Result<Cases, String> {
         // The folder lies beside the log, so what is judged of the log holds for it.
         self.cfg.log_stays()?;
-        Ok(cases(self.cfg))
+        // A weapon that was killed may have left a part of a decrypted file there, or of an image.
+        let shelf = cases(self.cfg);
+        weapon_cases::intake::sweep(&crate::images::copies(self.cfg));
+        weapon_cases::intake::sweep(shelf.root());
+        Ok(shelf)
     }
 
     /// Change a case. The log says so before it happens, and nothing happens when it cannot.
@@ -565,6 +570,36 @@ impl Desk<'_> {
         Ok(told)
     }
 
+    /// Keep what a run made of an artifact.
+    pub(crate) fn keep(
+        &self,
+        shelf: &Cases,
+        from: &Artifact,
+        case: &str,
+        run: &str,
+        parts: &[Part],
+    ) -> Result<Vec<Value>, String> {
+        let mut made = Vec::new();
+        for part in parts {
+            let new = Artifact {
+                id: String::new(),
+                sha256: String::new(),
+                bytes: 0,
+                name: part.name.clone(),
+                media: part.media.clone(),
+                source: from.source.clone(),
+                acquired: from.acquired.clone(),
+                made: Some(Made {
+                    from: vec![from.id.clone()],
+                    run: run.into(),
+                }),
+            };
+            let added = shelf.add(case, new, &part.bytes, self.by())?;
+            made.push(json!({ "id": added.id, "name": part.name, "media": part.media, "again": added.again }));
+        }
+        Ok(made)
+    }
+
     /// Read one artifact with a reader of weapon. The run, each part and, when asked for, the events are added.
     pub(crate) fn read_evidence(&self, asked: ReadOut) -> Result<Value, String> {
         if !read::readers().contains(&asked.reader.as_str()) {
@@ -616,22 +651,10 @@ impl Desk<'_> {
                 limits: found.limits.clone(),
                 by: None,
             };
-            let run = shelf.ran(&case.id, run, self.by())?;
-            let mut made = Vec::new();
-            for part in &found.parts {
-                let new = Artifact {
-                    id: String::new(),
-                    sha256: String::new(),
-                    bytes: 0,
-                    name: part.name.clone(),
-                    media: part.media.clone(),
-                    source: from.source.clone(),
-                    acquired: from.acquired.clone(),
-                    made: Some(Made { from: vec![from.id.clone()], run: run.clone() }),
-                };
-                let added = shelf.add(&case.id, new, &part.bytes, self.by())?;
-                made.push(json!({ "id": added.id, "name": part.name, "media": part.media, "again": added.again }));
-            }
+            let (run, made) = shelf.ran(&case.id, run, self.by()).and_then(|run| {
+                let made = self.keep(shelf, &from, &case.id, &run, &found.parts);
+                made.map(|made| (run, made))
+            })?;
             // The events are the only part of an export, and reading it again adds none a second time.
             let again = made.first().is_some_and(|m| m["again"] == true);
             let mut stated = Vec::new();
@@ -819,6 +842,7 @@ mod tests {
             caller: "test",
             gone: Default::default(),
             until: None,
+            hand: None,
         };
         let open = || {
             let asked = json!({ "title": "t", "question": "q\u{1b}[31m?", "client": "c" });

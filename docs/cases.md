@@ -221,7 +221,15 @@ except for the images and recordings below, and no argument of yours, can write 
 | `image` | [ewfverify](https://github.com/libyal/libewf) | `ewfverify -q -d sha256 image.E01` |
 | `recording` | [capinfos](https://www.wireshark.org/docs/man-pages/capinfos.html) | `capinfos -M -A recording` |
 | `copy` | [ewfexport](https://github.com/libyal/libewf) | `ewfexport -q -u -f raw -t - image.E01` |
+| `acquire` | [ewfacquire](https://github.com/libyal/libewf) | `ewfacquire -u -d sha256 -c deflate:fast -f encase6 -S 17179869184 -C weapon -D none -e none -E none -N none -o {offset} -B {bytes} -t image {medium}` |
+| `acquired` | [ewfverify](https://github.com/libyal/libewf) | `ewfverify -d sha256 image.E01` |
+| `openpgp` | [gpg](https://www.gnupg.org/documentation/manuals/gnupg/) | `gpg --homedir . --no-options --batch --no-tty --no-autostart --no-keyring --trust-model always --no-random-seed-file --lock-never --disable-dirmngr --skip-verify --pinentry-mode loopback --status-fd 2 --passphrase-fd 0 -d encrypted` |
+| `pdf_key` | [qpdf](https://qpdf.readthedocs.io/en/stable/) | `qpdf --requires-password --password-file=- encrypted` |
+| `pdf_open` | [qpdf](https://qpdf.readthedocs.io/en/stable/) | `qpdf --password-file=- --decrypt encrypted -` |
 <!-- /derived -->
+
+`copy` and the rows after it are no readers. They belong to the operations below. `acquire` is the only program here that writes files, into a new folder, and that gets the path of
+a medium, which the configuration names.
 
 ```sh
 weapon case read CASE a4 pdf                       # the text, page by page: cite it as a5#P2
@@ -245,7 +253,8 @@ weapon providers                                   # which of the programs are i
 
 ### An image of a disk or a packet recording
 
-weapon makes no image and records no traffic. It takes over what somebody made, lets a proven program check it, and makes a working copy.
+weapon records no traffic. It takes over what somebody made, lets a proven program check it, and makes a working copy. How it takes an
+image itself stands [below](#taking-an-image-yourself).
 
 ```sh
 weapon case take CASE disk.E01 --kind physical_image --source "the client" --by "an analyst" \
@@ -290,7 +299,81 @@ From the moment in `vouched_from` weapon vouches that the bytes are the same. It
   image twice and for its content.
 - Install them with `brew install libewf wireshark`, or with `apt-get install ewf-tools wireshark-common`.
 - Other forms of images, such as a raw copy or AFF4, are kept and copied as files. Of a raw copy `--reference` compares a SHA-256 at once. An encrypted
-  medium stays encrypted: weapon has no way to open one.
+  medium stays encrypted: weapon has no way to open one. A single encrypted file is [another matter](#an-encrypted-file).
+
+### Taking an image yourself
+
+Name the medium in the configuration. No caller can name a path.
+
+```toml
+[[medium]]
+name = "evidence-stick"
+path = "/dev/sdb"
+```
+
+```sh
+weapon case acquire CASE evidence-stick --source "the client" --by "an analyst" \
+    --write-protection "a hardware write blocker"
+weapon case acquire CASE evidence-stick --source "the client" --by "an analyst" \
+    --write-protection "a hardware write blocker" --start PLAN
+```
+
+The first line reads nothing but the size. It shows the sectors, the program and where it lies, the room and the time, and in `plan` the hash of all that. The second line takes the image, and only
+if all of that is still the same. HTTP, MCP and Rhai show the plan without the hash and never start it. Neither does an agent that shows a token of its own, or a command that weapon itself
+started, as `sh()` does.
+
+- `ewfacquire` reads the medium into a new folder, and weapon tells every second how much is written. Then `ewfverify` reads the image. When it finds as many bytes as were asked for and the
+  hash that was told, the case takes the image with its verification, and `weapon case copy` works at once. A verification that was stopped is told as that, and the image is not taken.
+- Sectors that could not be read are named in `read_errors`, as the program told them. The image is then partial.
+- **How the medium was protected is your word.** weapon opens it for reading only, and an operating system may still write to it when it is mounted. Use a write blocker.
+- weapon takes no higher right. When your account may not read the device, the answer is `denied`. Give it the right to read this one device; do not run weapon as root.
+- Ctrl-C stops it, and so does a terminal that closes, unless you started weapon with `nohup`. Nothing of it becomes an image, what was written is deleted, and the case says that it was tried. When the program hangs on a broken medium, a second Ctrl-C ends weapon at once, and the case does not hear of it. An acquisition is not resumed, because its parts would come from two moments.
+- `--offset` and `--bytes` read a part, in multiples of 512. A part, a partition such as `/dev/sdb1`, or a file instead of a device is a `logical_export`, and `--consistency` has to say whether it changed meanwhile.
+- On macOS weapon cannot always tell whether a device is a whole medium. Then the plan and the record say "the device that was named".
+- It needs room for twice the size and a little more. The plan says how much, and after which time the program is stopped.
+- **weapon cannot tell a person from a program in a shell.** A program under your account that shows no token can start what you can.
+- **A medium exchanged for another one of the same size is not noticed** between the plan and the start. Look which one is connected before you start. Nor is another program of the same version at the same place.
+- When weapon itself is killed, what was written stays in a hidden folder beside the log until weapon next opens the cases. Then it is deleted. On a file system that knows no locks it stays.
+
+Why, and what this does not notice, stands in [ADR 0032](adr/0032-a-medium-is-read-by-a-person-and-a-key-is-only-used.md).
+
+### An encrypted file
+
+weapon opens an OpenPGP message with its passphrase, and a PDF with its password, when you have the key and may use it. It guesses nothing and removes no protection without the key.
+Name the key in the configuration, and put it into the variable when you start weapon:
+
+```toml
+[[key]]
+name = "archive"
+env = "ARCHIVE_KEY"
+```
+
+```sh
+ARCHIVE_KEY="$(security find-generic-password -s SERVICE -w)" weapon case decrypt CASE a1 \
+    --key archive --by "an analyst" --right "The owner gave us the key and consented in writing"
+```
+
+Write the name of the key and never the key itself. A name that is not in the configuration is neither repeated nor logged.
+
+The key goes to `gpg` or `qpdf` on its standard input. It stands in no argument, file, log or answer, and the case keeps its name only. The content is a working copy: it lies outside the case, and
+the original stays encrypted. `--right` is kept as your word. The answer says in `state` how it ended:
+
+| `state` | What it means |
+| --- | --- |
+| `opened` | The content is there. `change_would_show` says whether the format would have told a change. OpenPGP does, a PDF does not. |
+| `wrong_key` | The key does not open it, or the beginning of the file was changed. No other key is tried. Some PDF need no password to open and have one for their owner alone. |
+| `no_key` | The variable of this key was not set, or was empty, when weapon started. |
+| `changed` | It is not what was encrypted, or a part is missing. `gpg` notices that at the end, so what it wrote is deleted. |
+| `unreadable` | It can be cut or damaged, or an old message without a check against changes. What `qpdf` would have to mend is not kept either. Also when `gpg` said more than weapon reads of it. |
+| `limit_exceeded` | The content is larger than `most_opened` of the configuration allows. Nothing was kept. |
+| `several` | The file holds more than one OpenPGP message, and weapon opens only a file with one. |
+| `not_encrypted`, `public_key`, `not_known` | It needs no key, it needs a private key, which weapon does not use, or it is another format. |
+
+When it was not opened, the answer also tells with what code the program ended, and its first line. Those words are for you: weapon does not judge by them.
+
+What stands in the file behind the message or behind the end of the PDF is not in the content. Each call makes another copy, so delete those you no longer need.
+
+Without the program the outcome is `dependency_missing`. Install them with `brew install libewf gnupg qpdf`, or with `apt-get install ewf-tools gnupg qpdf`.
 
 ## Where it lies and who can read it
 

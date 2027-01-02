@@ -1,5 +1,6 @@
 # The programs that read a document, and how each is called. The bytes go in on stdin and the text comes out on
-# stdout. No path is ever given, and the arguments are these and no others.
+# stdout. No path is ever given, and the arguments are these and no others. Only `acquire` gets a path, in the
+# place of `{medium}`: the configuration names it, and no caller does.
 #
 # An image and a recording are too large for that. With `file` the program runs in a folder of its own that
 # holds a copy under this name, and the next segments beside it. Only `seconds` of it are longer than a minute.
@@ -48,6 +49,24 @@ name = "capinfos"
 version = ["--version"]
 about = "Counts the packets of a stored recording and tells its first and last time"
 source = "https://www.wireshark.org/docs/man-pages/capinfos.html"
+
+[[program]]
+name = "ewfacquire"
+version = ["-V"]
+about = "Reads a medium or a part of it and writes an image in the format of EnCase with its hashes"
+source = "https://github.com/libyal/libewf"
+
+[[program]]
+name = "gpg"
+version = ["--version"]
+about = "Opens an OpenPGP message with a passphrase and tells whether it was changed since"
+source = "https://www.gnupg.org/documentation/manuals/gnupg/"
+
+[[program]]
+name = "qpdf"
+version = ["--version"]
+about = "Writes an encrypted PDF without its encryption, with its password"
+source = "https://qpdf.readthedocs.io/en/stable/"
 
 [[document]]
 id = "metadata"
@@ -144,9 +163,12 @@ name = "recording.json"
 media = "application/json"
 limits = "It tells what the recording covers. What its packets hold is not read."
 
-# No reader: `working_copy` starts it, for an image that was found whole.
+# What follows is no reader: an operation of its own starts each.
+
+# `working_copy`, for an image that was found whole.
 [[document]]
 id = "copy"
+reader = false
 program = "ewfexport"
 args = ["-q", "-u", "-f", "raw", "-t", "-", "image.E01"]
 file = "image.E01"
@@ -156,3 +178,74 @@ gives = "copy"
 name = "image.raw"
 media = "application/octet-stream"
 limits = "The content of the image, with the hash that its verification found."
+
+# `acquire`, when a person starts it at the command line. The program overwrites a file without asking and ends
+# with 0, so it gets a new folder. One file holds 16 GiB, because weapon holds all of them open while it takes
+# them over.
+[[document]]
+id = "acquire"
+reader = false
+program = "ewfacquire"
+args = ["-u", "-d", "sha256", "-c", "deflate:fast", "-f", "encase6", "-S", "17179869184", "-C", "weapon", "-D", "none", "-e", "none", "-E", "none", "-N", "none", "-o", "{offset}", "-B", "{bytes}", "-t", "image", "{medium}"]
+seconds = 86400
+writes = true
+gives = "words"
+name = "image.E01"
+media = "application/octet-stream"
+limits = "The image holds what the medium gave while it was read."
+
+# The same program as the reader `image`, which tells here how many bytes it read as well.
+[[document]]
+id = "acquired"
+reader = false
+program = "ewfverify"
+args = ["-d", "sha256", "image.E01"]
+file = "image.E01"
+seconds = 43200
+starts = ["455646090d0aff00"]
+gives = "image"
+name = "verification.json"
+media = "application/vnd.weapon.verification+json"
+limits = "It tells whether the image is whole, and not who made it, when, or of what."
+
+# `open_encrypted`. The key goes in on stdin. `.` is an empty folder, so gpg finds no keys and no settings of
+# this user, and it starts no agent.
+[[document]]
+id = "openpgp"
+reader = false
+program = "gpg"
+args = ["--homedir", ".", "--no-options", "--batch", "--no-tty", "--no-autostart", "--no-keyring", "--trust-model", "always", "--no-random-seed-file", "--lock-never", "--disable-dirmngr", "--skip-verify", "--pinentry-mode", "loopback", "--status-fd", "2", "--passphrase-fd", "0", "-d", "encrypted"]
+file = "encrypted"
+seconds = 3600
+starts = ["8c", "8d", "c3", "84", "85", "c1", "2d2d2d2d2d424547494e20504750204d455353414745"]
+gives = "words"
+name = "opened"
+media = "application/octet-stream"
+limits = "The format tells whether the content was changed since it was encrypted, and it was not. Words that stand in the file after the message are not in the content."
+
+# It is asked first whether the key fits.
+[[document]]
+id = "pdf_key"
+reader = false
+program = "qpdf"
+args = ["--requires-password", "--password-file=-", "encrypted"]
+file = "encrypted"
+seconds = 600
+starts = ["255044462d"]
+gives = "words"
+name = "opened.pdf"
+media = "application/pdf"
+limits = "It tells whether the password opens the PDF."
+
+[[document]]
+id = "pdf_open"
+reader = false
+program = "qpdf"
+args = ["--password-file=-", "--decrypt", "encrypted", "-"]
+file = "encrypted"
+seconds = 3600
+starts = ["255044462d"]
+gives = "words"
+name = "opened.pdf"
+media = "application/pdf"
+limits = "A PDF holds no check of its own, so a change since it was encrypted would not be seen. The pages are those of the original, and the file around them was written anew. What stands in the file behind the end of the PDF is not in the content."

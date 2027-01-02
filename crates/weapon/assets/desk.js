@@ -277,12 +277,21 @@
               now.copied = answer;
               go('runs', answer.run);
             } })]),
+            ...(one.made ? [] : [fold('decrypt', words.decrypt, () => [note(words.decrypt_about, 'about'), ask('open_encrypted', { without: ['artifact'], fixed: { artifact: one.id }, then(answer) {
+              now.copied = answer;
+              go('runs', answer.run);
+            } })])]),
             fold('read', words.read, () => [ask('read_evidence', { without: ['artifact'], fixed: { artifact: one.id }, then: (answer) => go('runs', answer.run) })]));
         };
         return [
           ...(open ? [await viewer(at, items)] : []),
           fold('add', words.add, adding),
           fold('take', words.take, () => [note(words.take_about, 'about'), ask('take_over', { schema: taking, then: (answer) => go('artifacts', answer.id) })]),
+          fold('acquire', words.acquire, () => [note(words.acquire_about, 'about'), ask('acquire', { without: ['start', 'plan'], then(answer) {
+            now.planned = answer;
+            go('artifacts');
+          } })]),
+          ...(now.planned ? [planned(now.planned)] : []),
           ...(artifacts.length ? some('artifacts', artifacts, artifact) : [note(words.artifacts_none, 'none')]),
         ];
       },
@@ -365,6 +374,14 @@
       },
     };
 
+    /** What an acquisition would read, and the command that shows a person the plan with its hash. */
+    function planned({ limits, range, command, version, needs, free, seconds, ...asked }) {
+      const quoted = (text) => `'${String(text).replaceAll("'", "'\\''")}'`;
+      const flags = ['source', 'by', 'write_protection', 'consistency', 'offset', 'bytes'].filter((name) => asked[name] !== null);
+      const start = ['weapon case acquire', asked.case, quoted(asked.medium), ...flags.map((name) => `--${name.replace('_', '-')} ${quoted(asked[name])}`)].join(' ');
+      return make('section', { className: 'panel grid min-w-0 gap-3 p-4', data: { planned: String(Boolean(range)) } }, under(words.planned),
+        ...(range ? [long(range, `${command} (${version})`), note(say(words.planned_room, { needs: number(needs), free: number(free) }), 'room'), note(say(words.planned_limit, { n: number(seconds) }), 'limit'), long(words.planned_start, start)] : [note(limits, 'limits')]));
+    }
     /** What witnesses answered, and the export as its recipient finds it: three results, each by itself. */
     function sealed({ witnesses, folder, head, verified }) {
       const foreign = (text) => make('span', { lang: 'en', className: '[overflow-wrap:anywhere]' }, text);
@@ -480,7 +497,7 @@
       }
     }
     function show(which, part = PARTS[0], at = '') {
-      Object.assign(now, { id: which, sealed: null, copied: null });
+      Object.assign(now, { id: which, sealed: null, copied: null, planned: null });
       now.read.clear();
       top.replaceChildren();
       body.replaceChildren();

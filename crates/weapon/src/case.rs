@@ -113,6 +113,51 @@ pub enum Case {
         #[arg(long)]
         why: String,
     },
+    /// Open an encrypted file, an OpenPGP message or a PDF, with a key that the configuration names, into a folder
+    /// outside the case.
+    Decrypt {
+        /// The id of the case, from `weapon case list`.
+        case: String,
+        /// The id of the encrypted file, such as a1.
+        artifact: String,
+        /// The name of a [[key]] of the configuration. The key itself belongs on no command line.
+        #[arg(long)]
+        key: String,
+        /// Who opens it. The name is a claim; whoever shows a token of their own is noted beside it.
+        #[arg(long)]
+        by: String,
+        /// On what ground the key may be used for this file, such as the consent of its owner.
+        #[arg(long)]
+        right: String,
+    },
+    /// Show how an image of a medium would be taken. With `--start` and the plan that was shown, take it.
+    Acquire {
+        /// The id of the case, from `weapon case list`.
+        case: String,
+        /// The name of a [[medium]] of the configuration.
+        medium: String,
+        /// Whose medium it is, or where it was found.
+        #[arg(long)]
+        source: String,
+        /// Who takes the image. weapon does not verify the name.
+        #[arg(long)]
+        by: String,
+        /// How the medium is kept from being changed, or that it is not. weapon cannot see that.
+        #[arg(long)]
+        write_protection: String,
+        /// Whether the source changes meanwhile; needed for a file and for a part of a medium.
+        #[arg(long)]
+        consistency: Option<String>,
+        /// The first byte, a multiple of 512.
+        #[arg(long)]
+        offset: Option<u64>,
+        /// How many bytes, a multiple of 512. Without it, all that follows.
+        #[arg(long)]
+        bytes: Option<u64>,
+        /// The `plan` that was shown. Ctrl-C stops it, and then nothing of it is kept.
+        #[arg(long, value_name = "PLAN")]
+        start: Option<String>,
+    },
     /// Print an artifact line by line, each with the place to cite.
     Text {
         /// The id of the case, from `weapon case list`.
@@ -358,6 +403,32 @@ impl Case {
             } => (
                 "working_copy",
                 json!({ "case": case, "artifact": artifact, "by": by, "why": why }),
+            ),
+            Self::Decrypt {
+                case,
+                artifact,
+                key,
+                by,
+                right,
+            } => (
+                "open_encrypted",
+                json!({ "case": case, "artifact": artifact, "key": key, "by": by, "right": right }),
+            ),
+            Self::Acquire {
+                case,
+                medium,
+                source,
+                by,
+                write_protection,
+                consistency,
+                offset,
+                bytes,
+                start,
+            } => (
+                "acquire",
+                json!({ "case": case, "medium": medium, "source": source, "by": by,
+                    "write_protection": write_protection, "consistency": consistency, "offset": offset,
+                    "bytes": bytes, "start": start.is_some(), "plan": start }),
             ),
             Self::Text {
                 case,

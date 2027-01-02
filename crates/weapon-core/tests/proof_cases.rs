@@ -309,6 +309,7 @@ fn a_log_tells_of_a_provider_what_its_model_says() {
             caller: "test",
             gone: Default::default(),
             until: None,
+            hand: None,
         };
         let told = desk.run("providers", json!({})).unwrap();
         let all = told["providers"].as_array().unwrap();

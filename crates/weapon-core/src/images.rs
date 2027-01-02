@@ -135,16 +135,19 @@ pub(crate) fn copies_of(cfg: &Config, case: &str) -> Vec<PathBuf> {
 }
 
 /// The files behind an artifact, and what is known of them.
-struct Material {
+pub(crate) struct Material {
     /// The ids and the names, in their order.
-    files: Vec<(String, String)>,
+    pub(crate) files: Vec<(String, String)>,
     missing: Vec<String>,
-    first: Vec<u8>,
+    pub(crate) first: Vec<u8>,
     reference: Option<Reference>,
     own: Option<String>,
 }
 
-fn material(shelf: &Cases, case: &Case, from: &Artifact) -> Result<Material, String> {
+/// How many of the first bytes tell one format from another.
+const FIRST: usize = 32;
+
+pub(crate) fn material(shelf: &Cases, case: &Case, from: &Artifact) -> Result<Material, String> {
     let record: Option<Acquisition> = match from.media == acquisition::MEDIA {
         true => acquisition::read(&from.media, &shelf.bytes(case, &from.id)?),
         false => None,
@@ -157,9 +160,13 @@ fn material(shelf: &Cases, case: &Case, from: &Artifact) -> Result<Material, Str
         None => (vec![(from.id.clone(), from.name.clone())], Vec::new(), None),
     };
     let own = case.artifact(&files[0].0)?.sha256.clone();
-    let (first, last) = shelf.edges(case, &files[0].0, EWF.len(), LAST)?;
+    let (first, last) = shelf.edges(case, &files[0].0, FIRST, LAST)?;
     // An image that was handed over in one piece may be the first of several.
-    if files.len() == 1 && missing.is_empty() && first == EWF && image::end(&last) == End::Next {
+    if files.len() == 1
+        && missing.is_empty()
+        && first.starts_with(EWF)
+        && image::end(&last) == End::Next
+    {
         missing.push(format!("the segment after `{}`", files[0].1));
     }
     Ok(Material {
@@ -262,15 +269,16 @@ impl Desk<'_> {
                 }
             }
             let untold = given.untold();
-            let record = |segments: Vec<_>| Acquisition {
+            let record = |segments: Vec<_>| (Acquisition {
                 form: acquisition::FORM.into(),
                 untold,
                 missing,
                 vouched_from: store::now(),
                 compared: compared(given.reference.as_ref(), &segments, image),
+                run: None,
                 given,
                 segments,
-            };
+            }, None);
             let from = (asked.source.as_str(), asked.acquired.clone());
             let taken = shelf.take(&asked.case, &files, from, record, self.by(), &|| !self.waited())?;
             let of = taken.record;
@@ -333,6 +341,29 @@ impl Desk<'_> {
         Ok((self.read_with(document, place, &[], &beside)?, inputs))
     }
 
+    /// Enter that a copy was made, and give it its name after that. Until then it goes with its use, or with the next
+    /// weapon when this one is killed, so no content lies there that no case knows of.
+    pub(crate) fn hand_out(
+        &self,
+        shelf: &Cases,
+        case: &str,
+        new: Handling,
+        out: Aside,
+        name: &str,
+    ) -> Result<String, String> {
+        let gone = Handling {
+            act: Act::CopyDisposed,
+            why: "it got no name, so nothing of it was kept".into(),
+            ..new.clone()
+        };
+        let id = shelf.handle(case, new, self.by())?;
+        out.named(name).map_err(|why| {
+            let told = shelf.handle(case, gone, self.by());
+            told.err().unwrap_or(why)
+        })?;
+        Ok(id)
+    }
+
     /// Copy the content of an image that was found whole, or a file as it is, into a folder outside the case.
     pub(crate) fn working_copy(&self, asked: WorkOn) -> Result<Value, String> {
         for (name, text) in [("by", &asked.by), ("why", &asked.why)] {
@@ -350,7 +381,7 @@ impl Desk<'_> {
             }
             let out = Aside::new(&copies(self.cfg))?;
             let mut files = Vec::new();
-            let (tool, made, inputs) = if of.first == EWF {
+            let (tool, made, inputs) = if of.first.starts_with(EWF) {
                 let wanted = verified(shelf, &case, &from)?;
                 let document = document::get("copy").expect("the table of the programs has it");
                 let name = of.files[0].1.rsplit_once('.').map_or("image", |(stem, _)| stem);
@@ -393,11 +424,8 @@ impl Desk<'_> {
             };
             let whole = made.read.outcome == Outcome::Found;
             let name = format!("{}-{}-{}", case.id, from.id, chrono::Utc::now().timestamp_micros());
-            // Only what is whole gets a name. All else goes with `out`.
-            let folder = match whole {
-                true => Some(out.named(&name)?),
-                false => None,
-            };
+            // Only what is whole gets a name, once the case knows of it. All else goes with `out`.
+            let folder = whole.then(|| out.place(&name));
             let run = Run {
                 id: String::new(),
                 tool,
@@ -413,7 +441,7 @@ impl Desk<'_> {
             };
             let run = shelf.ran(&case.id, run, self.by())?;
             let mut told = Map::new();
-            if folder.is_some() {
+            if whole {
                 let new = Handling {
                     id: String::new(),
                     act: Act::Copied,
@@ -425,7 +453,7 @@ impl Desk<'_> {
                     of: None,
                     keep_days: None,
                 };
-                told.insert("id".into(), shelf.handle(&case.id, new, self.by())?.into());
+                told.insert("id".into(), self.hand_out(shelf, &case.id, new, out, &name)?.into());
             }
             told.extend([
                 ("case".into(), json!(case.id)),
@@ -470,7 +498,7 @@ mod tests {
             version: "9".into(),
             went: Went::Ended(Some(0)),
             out: out.into(),
-            err: String::new(),
+            ..Said::default()
         }
     }
 
@@ -493,6 +521,7 @@ mod tests {
             caller: "test",
             gone: Arc::default(),
             until: None,
+            hand: None,
         };
         let new = json!({ "title": "Constructed", "question": "?", "client": "Nobody", "synthetic": true });
         let case = desk.run("open_case", new).unwrap()["case"].clone();

@@ -1,11 +1,11 @@
 {
-  "operations": 49,
-  "asked": 570,
+  "operations": 51,
+  "asked": 611,
   "requests": {
     "as the document says": {
-      "asked": 49,
-      "listed": 49,
-      "reasons": 32,
+      "asked": 51,
+      "listed": 51,
+      "reasons": 34,
       "statuses": [
         101,
         200,
@@ -15,32 +15,32 @@
       ]
     },
     "without the token": {
-      "asked": 41,
-      "listed": 41,
-      "reasons": 41,
+      "asked": 43,
+      "listed": 43,
+      "reasons": 43,
       "statuses": [
         401
       ]
     },
     "from a page of another origin": {
-      "asked": 49,
-      "listed": 49,
-      "reasons": 49,
+      "asked": 51,
+      "listed": 51,
+      "reasons": 51,
       "statuses": [
         403
       ]
     },
     "with an unknown name in the address": {
-      "asked": 49,
-      "listed": 49,
-      "reasons": 47,
+      "asked": 51,
+      "listed": 51,
+      "reasons": 49,
       "statuses": [
         200,
         400
       ]
     },
     "with another method": {
-      "asked": 49,
+      "asked": 51,
       "listed": 0,
       "reasons": 0,
       "statuses": [
@@ -48,48 +48,48 @@
       ]
     },
     "with a body that is no JSON": {
-      "asked": 40,
-      "listed": 40,
-      "reasons": 40,
+      "asked": 42,
+      "listed": 42,
+      "reasons": 42,
       "statuses": [
         400
       ]
     },
     "with a body of another type": {
-      "asked": 40,
-      "listed": 40,
-      "reasons": 40,
+      "asked": 42,
+      "listed": 42,
+      "reasons": 42,
       "statuses": [
         415
       ]
     },
     "with an unknown name in the body": {
-      "asked": 40,
-      "listed": 40,
-      "reasons": 40,
+      "asked": 42,
+      "listed": 42,
+      "reasons": 42,
       "statuses": [
         400
       ]
     },
     "without a required name": {
-      "asked": 81,
-      "listed": 81,
-      "reasons": 81,
+      "asked": 91,
+      "listed": 91,
+      "reasons": 91,
       "statuses": [
         400
       ]
     },
     "with a value of another type": {
-      "asked": 132,
-      "listed": 132,
-      "reasons": 132,
+      "asked": 147,
+      "listed": 147,
+      "reasons": 147,
       "statuses": [
         400
       ]
     }
   },
   "answers": {
-    "told": 48,
+    "told": 50,
     "with_a_schema": 0
   },
   "beside": [

@@ -6,17 +6,21 @@
 
 use std::cell::Cell;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use criterion::{BatchSize, Criterion};
 use serde_json::{json, Value};
+use weapon_cases::document::{Said, Went};
 use weapon_core::audit::Audit;
-use weapon_core::config::RemoteMcp;
+use weapon_core::config::{Key, Medium, RemoteMcp};
+use weapon_core::document::Reading;
 use weapon_core::library::hash;
 use weapon_core::lookup::Lookups;
 use weapon_core::manifest::Manifest;
 use weapon_core::operations::Desk;
+use weapon_core::secret::Secret;
 use weapon_core::transport::{Locals, Transport};
 use weapon_core::Config;
 
@@ -34,6 +38,7 @@ fn ask(cfg: &Config, name: &str, input: &Value) -> Value {
         caller: "bench",
         gone: Arc::default(),
         until: None,
+        hand: Some(&|_, _| ()),
     };
     let told = desk.run(name, input.clone());
     told.unwrap_or_else(|why| panic!("{name}: {why}"))
@@ -285,6 +290,40 @@ fn alone(c: &mut Criterion) {
     fs::remove_dir_all(root).unwrap();
 }
 
+/// What the programs answered once, and as much content as they would write. Nothing is started.
+fn answers(asked: &Reading) -> Said {
+    macro_rules! recorded {
+        ($name:literal) => {
+            include_str!(concat!("../../../weapon-cases/tests/", $name))
+        };
+    }
+    let (mut out, mut err) = ("", "");
+    match asked.document.id.as_str() {
+        "acquired" => out = recorded!("images/acquired-verified.txt"),
+        "openpgp" => {
+            let into = asked.into.expect("the content has a place");
+            into.lock().unwrap().write_all(&vec![7; 8 << 20]).unwrap();
+            let opened = recorded!("encrypted/openpgp.txt").split("== ").nth(1);
+            err = opened.unwrap();
+        }
+        "acquire" if asked.args.is_some() => {
+            let mut image = b"EVF\x09\x0d\x0a\xff\x00".to_vec();
+            image.resize(4 << 20, 7);
+            image.extend([b"done\0", &[0; 71][..]].concat());
+            fs::write(asked.folder.unwrap().join("image.E01"), image).unwrap();
+            out = recorded!("images/acquired.txt");
+        }
+        _ => {}
+    }
+    Said {
+        version: "1".into(),
+        went: Went::Ended(Some(0)),
+        out: out.into(),
+        err: err.into(),
+        ..Said::default()
+    }
+}
+
 /// A case with a text of 200 lines and a statement on each.
 struct Grown {
     cfg: Config,
@@ -304,7 +343,16 @@ impl Grown {
             root: dir.join("root"),
             audit_log: dir.join("first/audit.jsonl"),
             intake: dir.join("intake"),
-            asks: Lookups::new(Arc::new(move |_| Ok(found.clone()))),
+            asks: Lookups::new(Arc::new(move |_| Ok(found.clone()))).reading(Arc::new(answers)),
+            media: vec![Medium {
+                name: "disk".into(),
+                path: dir.join("medium.raw"),
+            }],
+            keys: vec![Key {
+                name: "k".into(),
+                env: "K".into(),
+                key: Secret::from("constructed"),
+            }],
             ..Config::default()
         };
         let opened = json!({ "title": "t", "question": "q", "client": "c", "synthetic": true });
@@ -380,7 +428,7 @@ const MAIL: &str =
 
 /// What is done with a case of 200 statements.
 fn cases(c: &mut Criterion) {
-    let dir = folder("cases");
+    let dir = folder("cases").canonicalize().unwrap();
     let grown = Grown::new(&dir);
     let (cfg, one) = (&grown.cfg, json!({ "case": grown.id }));
     let text = json!({ "case": grown.id, "artifact": "a1" });
@@ -452,6 +500,19 @@ fn cases(c: &mut Criterion) {
     let copy = json!({ "artifact": taken, "by": "b", "why": "w" });
     c.bench_function("operation_working_copy_8_mebibytes", |b| {
         grown.change(b, "working_copy", copy.clone())
+    });
+    let message = json!({ "case": grown.id, "name": "m.pgp", "media": "application/octet-stream", "source": "s", "text": "-----BEGIN PGP MESSAGE-----\n" });
+    let message = ask(cfg, "add_evidence", &message)["id"].clone();
+    let open = json!({ "artifact": message, "key": "k", "by": "b", "right": "r" });
+    c.bench_function("operation_open_encrypted_8_mebibytes", |b| {
+        grown.change(b, "open_encrypted", open.clone())
+    });
+    fs::write(&cfg.media[0].path, vec![7; 4 << 20]).unwrap();
+    let mut medium = json!({ "case": grown.id, "medium": "disk", "source": "s", "by": "b", "write_protection": "w", "consistency": "c" });
+    medium["plan"] = ask(cfg, "acquire", &medium)["plan"].clone();
+    medium["start"] = json!(true);
+    c.bench_function("operation_acquire_4_mebibytes", |b| {
+        grown.change(b, "acquire", medium.clone())
     });
     fs::remove_dir_all(dir).unwrap();
 }

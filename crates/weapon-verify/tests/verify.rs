@@ -792,3 +792,67 @@ fn what_is_missing_is_named() {
     let told = run(&["statement", at, "--by", "me"], b"");
     assert!(told.contains("EOF"), "{told}");
 }
+
+/// It is looked for in the absolute folders of PATH alone, and finds no variable that it has no use for.
+#[test]
+fn ssh_keygen_gets_little_and_is_taken_from_no_relative_folder() {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+    let (dir, keys) = (folder(), folder());
+    let hashes = export(&dir.0, &entries());
+    let own = key(&keys.0, "own");
+    sign(&dir.0, &own, &stood(4, &hashes[3]));
+    let list = signers(&keys.0, "witness", &own);
+    let seen = keys.0.join("seen");
+    for (at, says) in [("near", "echo near"), ("far", "env")] {
+        std::fs::create_dir(keys.0.join(at)).unwrap();
+        let file = keys.0.join(at).join("ssh-keygen");
+        let script = format!("#!/bin/sh\n{says} >> '{}'\n", seen.display());
+        std::fs::write(&file, script).unwrap();
+        std::fs::set_permissions(&file, PermissionsExt::from_mode(0o755)).unwrap();
+    }
+    // One that nobody may start is passed over.
+    std::fs::create_dir(keys.0.join("none")).unwrap();
+    std::fs::write(keys.0.join("none/ssh-keygen"), "").unwrap();
+    let path = ["none", "far"].map(|at| keys.0.join(at).display().to_string());
+    let path = format!("near:{}:/usr/bin:/bin", path.join(":"));
+    let run = |words: &[&str], input: &str| {
+        let _ = std::fs::remove_file(&seen);
+        let mut run = Command::new(env!("CARGO_BIN_EXE_weapon-verify"));
+        run.args(words).current_dir(&keys.0);
+        run.env("PATH", &path).env("WEAPON_SECRET", "a secret");
+        run.env("SSH_AUTH_SOCK", "/the/agent");
+        run.stdin(Stdio::piped()).stdout(Stdio::null());
+        let mut run = run.spawn().unwrap();
+        let _ = run.stdin.take().unwrap().write_all(input.as_bytes());
+        run.wait().unwrap();
+        std::fs::read_to_string(&seen).unwrap()
+    };
+    let told = run(
+        &[dir.0.to_str().unwrap(), "--signers", list.to_str().unwrap()],
+        "",
+    );
+    assert!(
+        told.contains("PATH=") && !told.contains("/the/agent"),
+        "{told}"
+    );
+    let (own, memory) = (own.to_str().unwrap(), keys.0.join("memory"));
+    let words = [
+        "witness",
+        "--by",
+        "w",
+        "--key",
+        own,
+        "--memory",
+        memory.to_str().unwrap(),
+    ];
+    let signs = run(&words, &stood(4, &hashes[3]).text());
+    assert!(signs.contains("SSH_AUTH_SOCK=/the/agent"), "{signs}");
+    for told in [told, signs] {
+        assert!(
+            !told.contains("secret") && !told.contains("near\n"),
+            "{told}"
+        );
+    }
+}

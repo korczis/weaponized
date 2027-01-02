@@ -38,6 +38,12 @@ pub struct Document {
     /// The longest it may run.
     #[serde(default = "minute")]
     pub seconds: u64,
+    /// Whether it writes files into that folder. Any other program can write none.
+    #[serde(default)]
+    pub writes: bool,
+    /// Whether a caller may choose it as a reader.
+    #[serde(default = "yes")]
+    reader: bool,
     /// The first bytes, in hexadecimal, of what it may get. Any bytes when there are none.
     #[serde(default)]
     starts: Vec<String>,
@@ -63,6 +69,8 @@ enum Gives {
     Recording,
     /// The content of an image. Nothing of it is read here.
     Copy,
+    /// What the program said, for [`crate::taking`] or [`crate::encrypted`] to judge.
+    Words,
 }
 
 /// What is known beside the answer of a program.
@@ -76,6 +84,10 @@ pub struct Beside {
 
 fn minute() -> u64 {
     60
+}
+
+fn yes() -> bool {
+    true
 }
 
 #[derive(Debug, Deserialize)]
@@ -96,12 +108,18 @@ pub fn programs() -> &'static [Program] {
     &ALL.program
 }
 
+/// What opens a file with these first bytes, when a key for it is there.
+pub fn opens(first: &[u8]) -> Option<&'static Document> {
+    let all = ["openpgp", "pdf_open"].into_iter().filter_map(get);
+    all.into_iter().find(|d| d.refuses(first).is_none())
+}
+
 pub fn get(id: &str) -> Option<&'static Document> {
     documents().iter().find(|d| d.id == id)
 }
 
 /// How the program went. What it answered is judged by [`Document::read`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub enum Went {
     /// With its exit code, or none when a signal ended it.
     Ended(Option<i32>),
@@ -112,17 +130,26 @@ pub enum Went {
     /// What it wrote could not be kept.
     NotKept(String),
     /// Nobody waited for the answer any more.
+    #[default]
     Left,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Said {
+    /// Where the program lies. No caller learns it but a person at the command line.
+    pub at: String,
     pub version: String,
     pub went: Went,
     pub out: Vec<u8>,
-    /// The first of what it said on stderr. It may quote the document, so nobody is told it.
+    /// The first of what it said on stderr. It may quote the document, so nobody is told it, but
+    /// for one line of a program that did not open an encrypted file.
     pub err: String,
+    /// It said more on stderr than stands in `err`.
+    pub cut: bool,
 }
+
+/// Why nothing is judged by words that are not all there.
+pub const CUT: &str = "The program told more than weapon reads of it, so what it told may not be all that matters. Nothing was judged by it, and nothing was kept.";
 
 fn starts(bytes: &[u8], hex: &str) -> bool {
     let first = bytes.iter().map(|b| format!("{b:02x}"));
@@ -146,9 +173,22 @@ impl Document {
         own.map_or(&[], |p| &p.version)
     }
 
+    /// The arguments with what stands in their places, such as `{offset}`.
+    pub fn filled(&self, places: &[(&str, String)]) -> Vec<String> {
+        let fill = |arg: &String| {
+            let own = places.iter().find(|(name, _)| arg == name);
+            own.map_or_else(|| arg.clone(), |(_, value)| value.clone())
+        };
+        self.args.iter().map(fill).collect()
+    }
+
     /// The command line, for the run.
     pub fn told(&self) -> String {
-        let args = self.args.iter().map(|a| match a.is_empty() {
+        self.told_with(&self.args)
+    }
+
+    pub fn told_with(&self, args: &[String]) -> String {
+        let args = args.iter().map(|a| match a.is_empty() {
             true => "''",
             false => a,
         });
@@ -175,13 +215,16 @@ impl Document {
 
     /// Whether a caller may choose it as a reader.
     pub fn reads(&self) -> bool {
-        !matches!(self.gives, Gives::Copy)
+        self.reader
     }
 
     pub fn read(&self, said: &Said, beside: &Beside) -> Read {
         let program = &self.program;
         if let Went::Ended(Some(code)) = said.went {
             match self.gives {
+                Gives::Image | Gives::Recording if said.cut => {
+                    return self.nothing(Outcome::Unreadable, CUT.into());
+                }
                 Gives::Image => return self.image(said, code, beside),
                 Gives::Recording => return self.recording(said, code, beside),
                 _ => {}
@@ -384,6 +427,7 @@ mod tests {
             went,
             out: out.into(),
             err: "Error: Failed loading language 'ces'".into(),
+            ..Said::default()
         }
     }
 
@@ -495,6 +539,15 @@ mod tests {
             get(id).unwrap().read(&said, &Beside::default())
         };
         let damaged = include_str!("../tests/images/damaged.txt");
+        for id in ["image", "recording"] {
+            let cut = Said {
+                cut: true,
+                ..said(Went::Ended(Some(0)), damaged)
+            };
+            let read = get(id).unwrap().read(&cut, &Beside::default());
+            assert_eq!(read.outcome, Outcome::Unreadable);
+            assert!(read.limits == CUT && read.parts.is_empty());
+        }
         let read = told("image", 1, damaged, "");
         assert_eq!((read.outcome, read.parts.len()), (Outcome::Partial, 2));
         assert_eq!(

@@ -488,3 +488,37 @@ fn every_door_asks_and_the_setting_closes_them() {
         assert!(why.contains("`lookups` is 0"), "{told} {why}");
     }
 }
+
+/// The process that guards a program opens nothing, so no key of an encrypted file is in its surroundings. The stand-in
+/// tells those of the process that started it.
+#[test]
+fn the_guard_of_a_program_has_no_key() {
+    let tells = "case $(uname) in Darwin) ps eww -o command= -p $PPID;; *) tr '\\0' '\\n' < /proc/$PPID/environ;; esac";
+    let key = "[[key]]\nname = 'archive'\nenv = 'GUARDED_KEY'\n";
+    let desk = Desk::new("guard", tells, key);
+    let (secret, other) = ("right horse battery 4711", "seen by the guard");
+    let file = desk.0.join("weapon.toml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    std::fs::write(
+        &file,
+        format!("bind = '{ANY}'\nlocal_token = 'local'\n{text}"),
+    )
+    .unwrap();
+    let started = |words: &[&str]| {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_weapon"));
+        command.arg("--config").arg(&file).args(words);
+        command.env("PATH", desk.path());
+        command.env("GUARDED_KEY", secret).env("GUARDED_NOT", other);
+        command
+    };
+    let out = started(&["arsenal", "run", "whois", "example.com"]).output();
+    let by_hand = String::from_utf8_lossy(&out.unwrap().stdout).into_owned();
+    let server = serving(started(&["serve"]));
+    let asked = ureq::post(&format!("{}/lookup", server.url)).set("authorization", "Bearer local");
+    let asked = asked.send_json(json!({ "tool": "whois", "target": "example.com" }));
+    let by_server = asked.unwrap().into_string().unwrap();
+    for told in [by_hand, by_server] {
+        assert!(told.contains(other) && !told.contains(secret), "{told}");
+    }
+    std::fs::remove_dir_all(&desk.0).unwrap();
+}

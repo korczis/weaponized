@@ -291,6 +291,7 @@ mod tests {
                 caller: "test",
                 gone: Default::default(),
                 until: None,
+                hand: None,
             };
             let mut told = desk.run("engagement", json!({})).unwrap();
             let state = told.as_object_mut().unwrap().remove("state").unwrap();

@@ -14,7 +14,8 @@ pub mod witness;
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, Read, Write};
-use std::path::Path;
+use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use serde_json::Value;
@@ -438,21 +439,55 @@ pub fn receipt(folder: &Path, by: &str, at: &str) -> Result<String, String> {
         .ok_or_else(|| "the name or the case is not fit to be signed".into())
 }
 
+/// What `ssh-keygen` may need to reach a key that an agent or a device holds.
+pub const PASSED: [&str; 9] = [
+    "HOME",
+    "USER",
+    "SSH_AUTH_SOCK",
+    "SSH_ASKPASS",
+    "SSH_ASKPASS_REQUIRE",
+    "DISPLAY",
+    "TERM",
+    "TMPDIR",
+    "LANG",
+];
+
+/// `ssh-keygen` of an absolute folder of PATH, with these variables of this process and no other one.
+fn keygen(passed: &[&str]) -> io::Result<Command> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let all = std::env::split_paths(&path).filter(|folder| folder.is_absolute());
+    let starts = |file: &PathBuf| {
+        let is = file.metadata();
+        is.is_ok_and(|is| is.is_file() && is.permissions().mode() & 0o111 != 0)
+    };
+    let found = all.map(|folder| folder.join("ssh-keygen")).find(starts);
+    let why = "it is in no absolute folder of PATH";
+    let file = found.ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, why))?;
+    let mut command = Command::new(file);
+    let own = passed
+        .iter()
+        .filter_map(|name| Some((name, std::env::var_os(name)?)));
+    command.env_clear().env("PATH", &path).envs(own);
+    Ok(command)
+}
+
 /// Ask `ssh-keygen` whether the signature is that of `by`. An error says that it could not be asked.
 pub fn checked(signature: &Path, words: &str, by: &str, signers: &Path) -> Result<bool, String> {
     let told = |e: io::Error| format!("ssh-keygen: {e}");
     // A list that cannot be read would look like a wrong signature.
     File::open(signers).map_err(|e| format!("the list of signers: {e}"))?;
-    let mut asked = Command::new("ssh-keygen")
-        .args(["-Y", "verify", "-n", NAMESPACE, "-I", by, "-f"])
-        .arg(signers)
-        .arg("-s")
-        .arg(signature)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(told)?;
+    let started = keygen(&[]).and_then(|mut asked| {
+        asked
+            .args(["-Y", "verify", "-n", NAMESPACE, "-I", by, "-f"])
+            .arg(signers)
+            .arg("-s")
+            .arg(signature)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+    });
+    let mut asked = started.map_err(told)?;
     // It may refuse before it has read the words; its answer is what counts.
     let _ = asked
         .stdin

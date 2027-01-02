@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
+use crate::acquire;
 use crate::audit::{Audit, Ending, Start};
 use crate::cases::form;
 use crate::catalogue::{self, Chosen, Search, AT_ONCE};
@@ -28,6 +29,7 @@ use crate::library::{hash, Library};
 use crate::lookup::{Lookup, Question};
 use crate::manifest::{drift, Manifest};
 use crate::observation::{Observation, Provenance, TimeSpan};
+use crate::opening;
 use crate::providers;
 use crate::reactor::{Limits, Reactor};
 use crate::remote::{Caller, Effect, Hub};
@@ -516,6 +518,22 @@ pub const OPERATIONS: &[Operation] = &[
         run: |desk, own, input| desk.open(own, input, Desk::working_copy),
     },
     Operation {
+        name: "open_encrypted",
+        about: "Open an encrypted file of a case, an OpenPGP message or a PDF, with a key that the operator gave weapon, and write its content into a folder outside the case. You name the key and the ground on which it may be used. One key is tried once, and nothing is guessed",
+        effect: Effect::Change,
+        needs: Needs::Introspect,
+        input: opening::form,
+        run: |desk, own, input| desk.open(own, input, Desk::open_encrypted),
+    },
+    Operation {
+        name: "acquire",
+        about: "Show how an image of a medium that the operator named would be taken into a case: what is read, how much room and time it needs and with which program. Only a person at the command line starts it",
+        effect: Effect::Change,
+        needs: Needs::Introspect,
+        input: acquire::form,
+        run: |desk, own, input| desk.open(own, input, Desk::acquire),
+    },
+    Operation {
         name: "source",
         about: "Keep in a case that a source was asked and how it answered, also when it did not. weapon asks nobody here",
         effect: Effect::Change,
@@ -796,6 +814,9 @@ pub struct Desk<'a> {
     pub gone: Arc<AtomicBool>,
     /// When the time of the one who asks is over, for a script. It ends a check of the log.
     pub until: Option<Instant>,
+    /// Set only by the command line, where a person starts what no program may: it hears how many bytes of how
+    /// many were written.
+    pub hand: Option<&'a (dyn Fn(u64, u64) + Sync)>,
 }
 
 impl Desk<'_> {
@@ -1164,6 +1185,7 @@ mod tests {
             caller: "test",
             gone: Arc::default(),
             until: None,
+            hand: None,
         };
         desk.run(name, input)
     }
@@ -1349,6 +1371,7 @@ mod tests {
             caller: "test",
             gone: Arc::default(),
             until: None,
+            hand: None,
         };
         // Neither the person nor the agent of theirs, whose own entry has no end.
         for n in [0, 2] {
@@ -1739,6 +1762,7 @@ mod tests {
             caller: "test",
             gone: Arc::default(),
             until: Some(Instant::now()),
+            hand: None,
         };
         let asked = json!({ "name": "l", "questions": [{ "q": 1 }] });
         let late = desk.run("library", asked.clone()).unwrap_err();
@@ -1934,6 +1958,7 @@ mod tests {
             caller: "test",
             gone: Arc::new(gone.into()),
             until,
+            hand: None,
         };
         let input = json!({ "remote": "m", "job": "j", "script": script });
         let told = desk.run("react", input).unwrap();

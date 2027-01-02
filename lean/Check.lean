@@ -541,6 +541,33 @@ def questions : List Question := [
         | .whole => "whole" | .damaged => "damaged" | .cutShort => "cut_short" | .noImage => "no_image"
         | .notKnown => "not_known"
       return json% { "verdict": $(verdict), "copied": $(copied) } },
+  { name := "taking"
+    cases := [true, false].flatMap fun stopped => [true, false].flatMap fun success => [true, false].flatMap fun hash =>
+      [true, false].flatMap fun size => [true, false].map fun errors =>
+        json% { "stopped": $(stopped), "success": $(success), "hash": $(hash), "size": $(size), "errors": $(errors) }
+    answer := fun case => do
+      let seen : Taking.Seen := {
+        stopped := ← field Bool case "stopped", success := ← field Bool case "success", hash := ← field Bool case "hash",
+        size := ← field Bool case "size", errors := ← field Bool case "errors" }
+      let told := match Taking.judge seen with
+        | .whole => "whole" | .readErrors => "read_errors" | .cut => "cut" | .failed => "failed"
+      let verified := Taking.taken (Taking.judge seen) true
+      let unverified := Taking.taken (Taking.judge seen) false
+      return json% { "end": $(told), "taken": $(verified), "taken_unverified": $(unverified) } },
+  { name := "opening"
+    cases := [false, true].flatMap fun cut => [false, true].flatMap fun several => [true, false].flatMap fun tells => [true, false].flatMap fun ended => [true, false].flatMap fun opened =>
+      [true, false].flatMap fun intact => [true, false].flatMap fun changed => [true, false].flatMap fun wrong =>
+        [true, false].flatMap fun isPublic => [true, false].map fun plain =>
+          json% { "cut": $(cut), "several": $(several), "tells": $(tells), "ended": $(ended), "opened": $(opened), "intact": $(intact),
+            "changed": $(changed), "wrong": $(wrong), "public": $(isPublic), "plain": $(plain) }
+    answer := fun case => do
+      let seen : Opening.Seen := {
+        cut := ← field Bool case "cut", several := ← field Bool case "several", tells := ← field Bool case "tells", ended := ← field Bool case "ended", opened := ← field Bool case "opened",
+        intact := ← field Bool case "intact", changed := ← field Bool case "changed", wrong := ← field Bool case "wrong",
+        isPublic := ← field Bool case "public", plain := ← field Bool case "plain" }
+      return toJson (match Opening.judge seen with
+        | .opened => "opened" | .wrongKey => "wrong_key" | .changed => "changed" | .unreadable => "unreadable"
+        | .notEncrypted => "not_encrypted" | .publicKey => "public_key" | .several => "several") },
   { name := "guard"
     cases := [0, 1, 2].flatMap fun limit => [0, 5, 10].flatMap fun window =>
       [0, 4, 5, 6].map fun every =>

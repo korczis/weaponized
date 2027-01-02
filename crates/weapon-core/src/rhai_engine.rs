@@ -735,6 +735,7 @@ fn run_here(
             caller: &h.caller,
             gone: h.end.stop.clone(),
             until: h.end.until(),
+            hand: None,
         };
         let told = desk.run(name, input);
         // An operation that ended because the script's time did is told as that.

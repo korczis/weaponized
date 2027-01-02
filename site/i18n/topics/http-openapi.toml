@@ -90,7 +90,7 @@ en = '''
 - `POST /lookup` asks a [passive program of this machine](topic:local-arsenal), such as whois.
 - `POST /tools`, `POST /find_tools`, `POST /read_tools`, `POST /call` and `POST /library` reach the [joined servers](topic:mcp-federation) and libraries.
 - `POST /correlate` judges whether [a radio and a network sighting](topic:weak-evidence) may be of one device.
-- `POST /cases` lists the [cases of clients](topic:cases) and `POST /open_case` opens one. `POST /case` shows what it holds and lacks, `POST /add_evidence`, `POST /evidence` and `POST /read_evidence` take, show and read a document, `POST /take_over` and `POST /working_copy` take an image or a recording over and copy it, `POST /source` keeps how a source answered, `POST /state` and `POST /review` add a statement and judge it, `POST /report` writes the report and `POST /forget_case` deletes the case. `POST /gather` keeps the answer of a call or a lookup, `POST /handle` enters a handover, `POST /witness` has somebody elsewhere confirm the case, and `POST /export_case` writes [an export that its recipient verifies](topic:evidence-export).
+- `POST /cases` lists the [cases of clients](topic:cases) and `POST /open_case` opens one. `POST /case` shows what it holds and lacks, `POST /add_evidence`, `POST /evidence` and `POST /read_evidence` take, show and read a document, `POST /take_over` and `POST /working_copy` take an image or a recording over and copy it, `POST /open_encrypted` opens a file with a key that the operator gave, `POST /acquire` shows how an image of a medium would be taken and never takes one, `POST /source` keeps how a source answered, `POST /state` and `POST /review` add a statement and judge it, `POST /report` writes the report and `POST /forget_case` deletes the case. `POST /gather` keeps the answer of a call or a lookup, `POST /handle` enters a handover, `POST /witness` has somebody elsewhere confirm the case, and `POST /export_case` writes [an export that its recipient verifies](topic:evidence-export).
 - `POST /react` rehearses [handlers](topic:event-reactions) on one job and changes nothing.
 - `POST /providers` tells the state of each program, library and joined server, from the configuration and the audit log, and asks none of them.
 - `POST /manifest` lists every capability with the hash of what defines it, and `POST /drift` says what changed since.
@@ -114,7 +114,7 @@ cs = '''
 - `POST /lookup` se zeptá [pasivního programu na tomto stroji](topic:local-arsenal), třeba whois.
 - `POST /tools`, `POST /find_tools`, `POST /read_tools`, `POST /call` a `POST /library` sahají na [připojené servery](topic:mcp-federation) a knihovny.
 - `POST /correlate` posoudí, zda může být [pozorování z rádia a pozorování ze sítě](topic:weak-evidence) od jednoho zařízení.
-- `POST /cases` vypíše [případy klientů](topic:cases) a `POST /open_case` jeden založí. `POST /case` ukáže, co obsahuje a co mu chybí, `POST /add_evidence`, `POST /evidence` a `POST /read_evidence` podklad přijmou, ukážou a přečtou, `POST /take_over` a `POST /working_copy` převezmou obraz nebo záznam a zkopírují ho, `POST /source` uloží, jak odpověděl zdroj, `POST /state` a `POST /review` přidají výrok a posoudí ho, `POST /report` napíše zprávu a `POST /forget_case` případ smaže. `POST /gather` uloží odpověď volání nebo dotazu, `POST /handle` zapíše předání, `POST /witness` nechá případ potvrdit někoho jinde a `POST /export_case` zapíše [export, který si příjemce ověří](topic:evidence-export).
+- `POST /cases` vypíše [případy klientů](topic:cases) a `POST /open_case` jeden založí. `POST /case` ukáže, co obsahuje a co mu chybí, `POST /add_evidence`, `POST /evidence` a `POST /read_evidence` podklad přijmou, ukážou a přečtou, `POST /take_over` a `POST /working_copy` převezmou obraz nebo záznam a zkopírují ho, `POST /open_encrypted` otevře soubor klíčem od provozovatele, `POST /acquire` ukáže, jak by se pořídil obraz média, a nikdy ho nepořídí, `POST /source` uloží, jak odpověděl zdroj, `POST /state` a `POST /review` přidají výrok a posoudí ho, `POST /report` napíše zprávu a `POST /forget_case` případ smaže. `POST /gather` uloží odpověď volání nebo dotazu, `POST /handle` zapíše předání, `POST /witness` nechá případ potvrdit někoho jinde a `POST /export_case` zapíše [export, který si příjemce ověří](topic:evidence-export).
 - `POST /react` zkusí [obsluhy](topic:event-reactions) nad jednou úlohou a nic nezmění.
 - `POST /providers` podle konfigurace a auditního logu řekne, jak je na tom každý program, knihovna a připojený server, a žádného se neptá.
 - `POST /manifest` vypíše každou schopnost s hashem toho, co ji určuje, a `POST /drift` řekne, co se od té doby změnilo.
@@ -230,18 +230,18 @@ role = "evaluation"
 title = { en = "Which answers the document knows", cs = "Které odpovědi dokument zná" }
 [sections.text]
 en = '''
-The document has 49 operations, and the experiment sent 570 requests. [tab:agreement] shows them by kind. Of the first measurement only this has to be told: at eleven operations the 403 for a foreign page was missing, and at all forty that take a body the 415 was. Both are now written by the same code that adds the 401, so a new route gets them by itself, and [a test holds that](test:weapon/openapi::tests::the_refusals_before_a_route_are_told).
+The document has 51 operations, and the experiment sent 611 requests. [tab:agreement] shows them by kind. Of the first measurement only this has to be told: at eleven operations the 403 for a foreign page was missing, and at all forty that took a body then the 415 was. Both are now written by the same code that adds the 401, so a new route gets them by itself, and [a test holds that](test:weapon/openapi::tests::the_refusals_before_a_route_are_told).
 
 One row stays at zero. A method that the document does not give is answered with 405, and the format has no place to say so: an operation that does not exist cannot list its answers. The absence is the statement, and the header `Allow` of such an answer names the methods that exist.
 
-The first row deserves a second look. All statuses in it are listed, and yet 32 of the 49 plain requests were refused with a reason. An example names a recipe that this workspace does not have, a mode is closed, no scanner is joined. The document says how a request is formed. Whether it will be granted depends on [the configuration](src:docs/settings.md), which the document does not know.
+The first row deserves a second look. All statuses in it are listed, and yet 34 of the 51 plain requests were refused with a reason. An example names a recipe that this workspace does not have, a mode is closed, no scanner is joined. The document says how a request is formed. Whether it will be granted depends on [the configuration](src:docs/settings.md), which the document does not know.
 '''
 cs = '''
-Dokument má 49 operací a experiment poslal 570 požadavků. Podle druhů je ukazuje [tab:agreement]. Z prvního měření stačí říct tohle: u jedenácti operací chybělo 403 pro cizí stránku a u všech čtyřiceti, které berou tělo, chybělo 415. Obojí teď zapisuje stejný kód, který přidává 401, takže nová cesta je dostane sama, a [hlídá to test](test:weapon/openapi::tests::the_refusals_before_a_route_are_told).
+Dokument má 51 operací a experiment poslal 611 požadavků. Podle druhů je ukazuje [tab:agreement]. Z prvního měření stačí říct tohle: u jedenácti operací chybělo 403 pro cizí stránku a u všech čtyřiceti, které tehdy braly tělo, chybělo 415. Obojí teď zapisuje stejný kód, který přidává 401, takže nová cesta je dostane sama, a [hlídá to test](test:weapon/openapi::tests::the_refusals_before_a_route_are_told).
 
 Jeden řádek zůstává na nule. Na metodu, kterou dokument neuvádí, přijde 405 a formát nemá místo, kde by se to řeklo: operace, která neexistuje, nemůže vypsat své odpovědi. Výpovědí je to, že v dokumentu chybí, a hlavička `Allow` v takové odpovědi vyjmenuje metody, které existují.
 
-První řádek stojí za druhý pohled. Všechny stavy v něm dokument uvádí, a přesto server 32 z 49 nejprostších požadavků s odůvodněním odmítl. Příklad jmenuje recept, který tento workspace nemá, režim je zavřený, žádný skener není připojený. Dokument říká, jak se požadavek skládá. Jestli bude vyslyšen, záleží na [konfiguraci](src:docs/settings.md), a tu dokument nezná.
+První řádek stojí za druhý pohled. Všechny stavy v něm dokument uvádí, a přesto server 34 z 51 nejprostších požadavků s odůvodněním odmítl. Příklad jmenuje recept, který tento workspace nemá, režim je zavřený, žádný skener není připojený. Dokument říká, jak se požadavek skládá. Jestli bude vyslyšen, záleží na [konfiguraci](src:docs/settings.md), a tu dokument nezná.
 '''
 [sections.table]
 caption = { en = "Requests by kind, and how many were answered with a status that the document lists for the operation. Measured after the repair", cs = "Požadavky podle druhu a kolik z nich dostalo stav, který dokument u operace uvádí. Změřeno po opravě" }
@@ -249,30 +249,30 @@ caption = { en = "Requests by kind, and how many were answered with a status tha
 en = '''
 | The request | Sent | Status listed | The body says why |
 |---|---|---|---|
-| as the document says | 49 | 49 | 32 |
-| without the token | 41 | 41 | 41 |
-| from a page of another origin | 49 | 49 | 49 |
-| with an unknown name in the address | 49 | 49 | 47 |
-| with a method that the document does not give | 49 | 0 | 0 |
-| with a body that is no JSON | 40 | 40 | 40 |
-| with a body declared as plain text | 40 | 40 | 40 |
-| with an unknown name in the body | 40 | 40 | 40 |
-| without a required name | 81 | 81 | 81 |
-| with a value of another type | 132 | 132 | 132 |
+| as the document says | 51 | 51 | 34 |
+| without the token | 43 | 43 | 43 |
+| from a page of another origin | 51 | 51 | 51 |
+| with an unknown name in the address | 51 | 51 | 49 |
+| with a method that the document does not give | 51 | 0 | 0 |
+| with a body that is no JSON | 42 | 42 | 42 |
+| with a body declared as plain text | 42 | 42 | 42 |
+| with an unknown name in the body | 42 | 42 | 42 |
+| without a required name | 91 | 91 | 91 |
+| with a value of another type | 147 | 147 | 147 |
 '''
 cs = '''
 | Požadavek | Posláno | Stav je v dokumentu | Tělo uvádí důvod |
 |---|---|---|---|
-| podle dokumentu | 49 | 49 | 32 |
-| bez tokenu | 41 | 41 | 41 |
-| ze stránky cizího původu | 49 | 49 | 49 |
-| s neznámým jménem v adrese | 49 | 49 | 47 |
-| metodou, kterou dokument neuvádí | 49 | 0 | 0 |
-| s tělem, které není JSON | 40 | 40 | 40 |
-| s tělem označeným jako prostý text | 40 | 40 | 40 |
-| s neznámým jménem v těle | 40 | 40 | 40 |
-| bez povinného jména | 81 | 81 | 81 |
-| s hodnotou jiného typu | 132 | 132 | 132 |
+| podle dokumentu | 51 | 51 | 34 |
+| bez tokenu | 43 | 43 | 43 |
+| ze stránky cizího původu | 51 | 51 | 51 |
+| s neznámým jménem v adrese | 51 | 51 | 49 |
+| metodou, kterou dokument neuvádí | 51 | 0 | 0 |
+| s tělem, které není JSON | 42 | 42 | 42 |
+| s tělem označeným jako prostý text | 42 | 42 | 42 |
+| s neznámým jménem v těle | 42 | 42 | 42 |
+| bez povinného jména | 91 | 91 | 91 |
+| s hodnotou jiného typu | 147 | 147 | 147 |
 '''
 
 [[sections]]
@@ -281,12 +281,12 @@ role = "evaluation"
 title = { en = "What the document leaves out", cs = "O čem dokument mlčí" }
 [sections.text]
 en = '''
-A status is the smaller part of an answer. Of the 48 operations that list a 200, none gives a schema of its content; the document has a sentence there. A client can therefore be generated up to the moment when the answer arrives, and what it holds has to be read from the sentence or from a real answer. [tab:silent] sums up both directions.
+A status is the smaller part of an answer. Of the 50 operations that list a 200, none gives a schema of its content; the document has a sentence there. A client can therefore be generated up to the moment when the answer arrives, and what it holds has to be read from the sentence or from a real answer. [tab:silent] sums up both directions.
 
 Three addresses are served and not described: the document itself, the Swagger page and the files of the editor. The list at `/` names them.
 '''
 cs = '''
-Stav je ta menší část odpovědi. Z 48 operací, které uvádějí 200, nemá schéma obsahu žádná; místo něj stojí v dokumentu věta. Klienta tedy lze vygenerovat až do chvíle, kdy přijde odpověď, a co v ní je, se musí vyčíst z té věty nebo ze skutečné odpovědi. Oba směry shrnuje [tab:silent].
+Stav je ta menší část odpovědi. Z 50 operací, které uvádějí 200, nemá schéma obsahu žádná; místo něj stojí v dokumentu věta. Klienta tedy lze vygenerovat až do chvíle, kdy přijde odpověď, a co v ní je, se musí vyčíst z té věty nebo ze skutečné odpovědi. Oba směry shrnuje [tab:silent].
 
 Tři adresy server obsluhuje, a dokument je nepopisuje: samotný dokument, stránku Swagger a soubory editoru. Vyjmenuje je výpis na adrese `/`.
 '''
@@ -322,14 +322,14 @@ role = "discussion"
 title = { en = "Using it with care", cs = "Jak ho používat opatrně" }
 [sections.text]
 en = '''
-Start the server for the time you need it and stop it afterwards. If you only read weapon's own registry, set `orchestrate = false`: `/invoke`, `/rhai`, `/tools`, `/find_tools`, `/read_tools`, `/call`, `/scan`, `/stop`, `/library`, `/jobs`, `/records`, `/events`, `/compare`, `/lookup`, `/correlate`, `/react`, `/audit`, `/providers`, `/manifest`, `/drift`, `/engagement` and everything on a case, that is `/cases`, `/open_case`, `/case`, `/add_evidence`, `/evidence`, `/read_evidence`, `/take_over`, `/working_copy`, `/source`, `/state`, `/review`, `/report`, `/gather`, `/handle`, `/witness`, `/export_case` and `/forget_case`, then refuse, and so do `run`, `save` and `follow` on `/live`. For an agent on the same machine prefer [MCP over standard input and output](topic:mcp-server), which no web page can reach. And do not bind to a public address: there is no encryption, so the token travels in the open, and reading needs none.
+Start the server for the time you need it and stop it afterwards. If you only read weapon's own registry, set `orchestrate = false`: `/invoke`, `/rhai`, `/tools`, `/find_tools`, `/read_tools`, `/call`, `/scan`, `/stop`, `/library`, `/jobs`, `/records`, `/events`, `/compare`, `/lookup`, `/correlate`, `/react`, `/audit`, `/providers`, `/manifest`, `/drift`, `/engagement` and everything on a case, that is `/cases`, `/open_case`, `/case`, `/add_evidence`, `/evidence`, `/read_evidence`, `/take_over`, `/working_copy`, `/open_encrypted`, `/acquire`, `/source`, `/state`, `/review`, `/report`, `/gather`, `/handle`, `/witness`, `/export_case` and `/forget_case`, then refuse, and so do `run`, `save` and `follow` on `/live`. For an agent on the same machine prefer [MCP over standard input and output](topic:mcp-server), which no web page can reach. And do not bind to a public address: there is no encryption, so the token travels in the open, and reading needs none.
 
 The measurement adds one piece of advice for whoever writes a client: branch on the class of the status, show `error` to the reader, and treat a number that the document does not list as a fault of the document. It is worth reporting, because the repair is one line in one place.
 
 Why did nobody notice the gaps earlier? The test that compares the document with the routes was green all the time, and rightly so: the addresses agreed. It compared two things that come from one table, and the two missing refusals come from elsewhere. A derived document is as complete as what it is derived from.
 '''
 cs = '''
-Spouštějte server jen na dobu, kdy ho potřebujete, a pak ho zastavte. Pokud čtete jen vlastní registr weaponu, nastavte `orchestrate = false`. `/invoke`, `/rhai`, `/tools`, `/find_tools`, `/read_tools`, `/call`, `/scan`, `/stop`, `/library`, `/jobs`, `/records`, `/events`, `/compare`, `/lookup`, `/correlate`, `/react`, `/audit`, `/providers`, `/manifest`, `/drift`, `/engagement` a vše, co pracuje s případem, tedy `/cases`, `/open_case`, `/case`, `/add_evidence`, `/evidence`, `/read_evidence`, `/take_over`, `/working_copy`, `/source`, `/state`, `/review`, `/report`, `/gather`, `/handle`, `/witness`, `/export_case` a `/forget_case`, pak odmítnou a na `/live` také `run`, `save` a `follow`. Pro agenta na stejném stroji dejte přednost [MCP přes standardní vstup a výstup](topic:mcp-server), kam žádná webová stránka nedosáhne. A nenastavujte veřejnou adresu: spojení není šifrované, takže token putuje čitelně, a čtení ho ani nepotřebuje.
+Spouštějte server jen na dobu, kdy ho potřebujete, a pak ho zastavte. Pokud čtete jen vlastní registr weaponu, nastavte `orchestrate = false`. `/invoke`, `/rhai`, `/tools`, `/find_tools`, `/read_tools`, `/call`, `/scan`, `/stop`, `/library`, `/jobs`, `/records`, `/events`, `/compare`, `/lookup`, `/correlate`, `/react`, `/audit`, `/providers`, `/manifest`, `/drift`, `/engagement` a vše, co pracuje s případem, tedy `/cases`, `/open_case`, `/case`, `/add_evidence`, `/evidence`, `/read_evidence`, `/take_over`, `/working_copy`, `/open_encrypted`, `/acquire`, `/source`, `/state`, `/review`, `/report`, `/gather`, `/handle`, `/witness`, `/export_case` a `/forget_case`, pak odmítnou a na `/live` také `run`, `save` a `follow`. Pro agenta na stejném stroji dejte přednost [MCP přes standardní vstup a výstup](topic:mcp-server), kam žádná webová stránka nedosáhne. A nenastavujte veřejnou adresu: spojení není šifrované, takže token putuje čitelně, a čtení ho ani nepotřebuje.
 
 Měření přidává jednu radu pro toho, kdo píše klienta: větvěte podle třídy stavu, pole `error` ukažte čtenáři a číslo, které dokument neuvádí, berte jako chybu dokumentu. Stojí za to ji nahlásit, protože se opraví jedním řádkem na jednom místě.
 

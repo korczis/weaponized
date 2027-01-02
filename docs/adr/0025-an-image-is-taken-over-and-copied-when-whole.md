@@ -62,3 +62,7 @@ The model of this is `lean/Weapon/Images.lean`: an image is whole only when it w
 
 Rule `project.a-case-says-what-it-rests-on`, `crates/weapon-cases/tests/images.rs` and `crates/weapon/tests/images.rs`. The last one runs the real programs
 in `scripts/neighbours.sh`.
+
+## Note of 2027-01-02: the two that were left
+
+[ADR 0032](0032-a-medium-is-read-by-a-person-and-a-key-is-only-used.md) decides how weapon takes an image and opens a single encrypted file. An encrypted medium is still not opened.

@@ -133,6 +133,7 @@ fn every_service_has_a_case_that_goes_to_its_end() {
         caller: "test",
         gone: Arc::default(),
         until: None,
+        hand: None,
     };
     let run = |name: &str, input: Value| {
         let done = desk.run(name, input.clone());

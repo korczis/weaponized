@@ -1,0 +1,9 @@
+ewfacquire 20140817
+
+Storage media information:
+Type:					RAW image
+Media size:				1.6 GB (1677721600 bytes)
+Bytes per sector:			512
+
+Acquiry started at: Jan 02, 2027 06:44:28
+This could take a while.

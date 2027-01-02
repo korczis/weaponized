@@ -138,9 +138,11 @@ pub fn told(out: &str, err: &str, lost: Option<Vec<Lost>>) -> Option<Told> {
     let time = |name: &str| fact(name).map(|t| format!("{}Z", t.replacen(' ', "T", 1)));
     let packets = fact("Number of packets")?.parse().ok()?;
     let bound = |of: &str| {
-        let all = out
+        // They stand before the number of packets. What follows may be a comment of whoever recorded it.
+        let first = out
             .lines()
-            .filter_map(|l| l.strip_prefix("Packet size limit:"));
+            .take_while(|l| !l.starts_with("Number of packets:"));
+        let all = first.filter_map(|l| l.strip_prefix("Packet size limit:"));
         let own = all.filter_map(|l| l.trim().strip_prefix(of)).map(str::trim);
         own.filter(|l| *l != "(not set)").map(Into::into).next()
     };
@@ -291,6 +293,14 @@ pub(crate) mod tests {
         }
         assert_eq!(statistics(&[0; 11], false), None);
         assert_eq!(statistics(&[0; 2], false), None);
+    }
+
+    /// A comment of the recording stands among the last lines, and may look like one of the program.
+    #[test]
+    fn a_comment_is_no_limit() {
+        let comment = "Capture comment:     a\nPacket size limit:   file hdr: 1 bytes\n";
+        let told = told(&[LOSSY, comment].concat(), "", None).unwrap();
+        assert_eq!(told.limit, None);
     }
 
     #[test]

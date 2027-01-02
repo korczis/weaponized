@@ -23,7 +23,7 @@ fn names(folder: &str) -> Vec<String> {
     entries.map(|e| name(e).into_string().unwrap()).collect()
 }
 
-const EN: [&str; 21] = [
+const EN: [&str; 24] = [
     "none",
     "one",
     "two",
@@ -45,8 +45,11 @@ const EN: [&str; 21] = [
     "eighteen",
     "nineteen",
     "twenty",
+    "twenty-one",
+    "twenty-two",
+    "twenty-three",
 ];
-const CS: [&str; 21] = [
+const CS: [&str; 24] = [
     "žádný",
     "jeden",
     "dvě",
@@ -68,6 +71,9 @@ const CS: [&str; 21] = [
     "osmnáct",
     "devatenáct",
     "dvacet",
+    "jednadvacet",
+    "dvaadvacet",
+    "třiadvacet",
 ];
 
 /// `const NAME: type = 10_000;` in a source file, and of `64 << 20` the 64.

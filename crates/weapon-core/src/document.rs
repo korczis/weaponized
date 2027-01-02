@@ -16,6 +16,8 @@ use crate::operations::Desk;
 /// One document for one program.
 pub struct Reading<'a> {
     pub document: &'static Document,
+    /// Its arguments, with what stands in their places. Without them it is asked for its version alone.
+    pub args: Option<&'a [String]>,
     pub bytes: &'a [u8],
     /// Where it runs, when it gets a copy of a file and no bytes.
     pub folder: Option<&'a Path>,
@@ -24,6 +26,8 @@ pub struct Reading<'a> {
     pub audit: &'a Audit,
     /// Set when nobody waits for the answer any more.
     pub gone: &'a AtomicBool,
+    /// Called about once a second while it runs.
+    pub beat: Option<&'a dyn Fn()>,
 }
 
 pub type ReadWith = Arc<dyn Fn(&Reading) -> Said + Send + Sync>;
@@ -62,6 +66,23 @@ impl Desk<'_> {
                 code: None,
             });
         }
+        let (said, code) = self.asks(document, place, Some(&document.args), bytes, None)?;
+        Ok(Answered {
+            read: document.read(&said, beside),
+            version: said.version,
+            code,
+        })
+    }
+
+    /// Run a program of the table and hear what it says, with its exit code. Nothing is judged here.
+    pub(crate) fn asks(
+        &self,
+        document: &'static Document,
+        place: Place,
+        args: Option<&[String]>,
+        bytes: &[u8],
+        beat: Option<&dyn Fn()>,
+    ) -> Result<(Said, Option<i32>), String> {
         let asks = &self.cfg.asks;
         let (with, _room) = asks.reader(self.cfg.lookups)?;
         let Place {
@@ -77,11 +98,13 @@ impl Desk<'_> {
         })?;
         let mut said = with(&Reading {
             document,
+            args,
             bytes,
             folder,
             into,
             audit: &self.audit,
             gone: &self.gone,
+            beat,
         });
         // Where the copy lay is nobody's business, and it is gone when this is read.
         if let Some(folder) = folder {
@@ -103,11 +126,7 @@ impl Desk<'_> {
             Went::Left => (Ending::failed("stopped, nobody waited"), None),
         };
         begun.end(how);
-        Ok(Answered {
-            read: document.read(&said, beside),
-            version: said.version,
-            code,
-        })
+        Ok((said, code))
     }
 }
 
@@ -134,7 +153,7 @@ mod tests {
             version: "9".into(),
             went: went.clone(),
             out: asked.bytes.to_vec(),
-            err: String::new(),
+            ..Said::default()
         }));
         (cfg, dir)
     }
@@ -150,6 +169,7 @@ mod tests {
             caller: "test",
             gone: Arc::default(),
             until: None,
+            hand: None,
         }
     }
 
