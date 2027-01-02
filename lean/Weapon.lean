@@ -17,6 +17,7 @@ import Weapon.Handling
 import Weapon.Live
 import Weapon.Log
 import Weapon.Page
+import Weapon.Ping
 import Weapon.Seen
 import Weapon.Tools
 import Weapon.Who

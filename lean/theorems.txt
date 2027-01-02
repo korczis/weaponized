@@ -172,6 +172,18 @@ Weapon.Page.one_stranger_stops_it: Quot.sound, propext
     Weapon.Page.one_stranger_stops_it (g : Page.Grant) (port : Nat) (named : List Nat) (x : Nat) (member : x ∈ named) (out : Page.inSome g.scope x = false ∨ Page.inSome g.excluded x = true) : Page.asked g port named = none
 Weapon.Page.scanning_grants_no_page: Classical.choice, Quot.sound, propext
     Weapon.Page.scanning_grants_no_page (g : Page.Grant) (port : Nat) (named : List Nat) (none_ : g.pages = none) : Page.asked g port named = none
+Weapon.Ping.all_are_sent_by_the_last: Quot.sound, propext
+    Weapon.Ping.all_are_sent_by_the_last (g : Ping.Grant) (a : Ping.Asked) (h : Ping.starts g a = true) : Ping.sent a (Ping.last a) = a.count
+Weapon.Ping.asked_was_permitted: propext
+    Weapon.Ping.asked_was_permitted (g : Ping.Grant) (a : Ping.Asked) (h : Ping.starts g a = true) : Page.inSome g.scope a.address = true ∧ Page.inSome g.excluded a.address = false
+Weapon.Ping.few_are_sent: Quot.sound, propext
+    Weapon.Ping.few_are_sent (g : Ping.Grant) (a : Ping.Asked) (seconds : Nat) (h : Ping.starts g a = true) : Ping.sent a seconds ≤ Ping.most
+Weapon.Ping.one_a_second_at_most: Quot.sound, propext
+    Weapon.Ping.one_a_second_at_most (g : Ping.Grant) (a : Ping.Asked) (seconds : Nat) (h : Ping.starts g a = true) : Ping.sent a seconds ≤ seconds + 1
+Weapon.Ping.one_machine_is_asked: Classical.choice, Quot.sound, propext
+    Weapon.Ping.one_machine_is_asked (g : Ping.Grant) (a : Ping.Asked) (h : Ping.starts g a = true) : a.address < Ping.firstMulticast ∧ ¬a.address ∈ g.ends
+Weapon.Ping.scanning_grants_no_echo: propext
+    Weapon.Ping.scanning_grants_no_echo (g : Ping.Grant) (a : Ping.Asked) (no : g.icmp = false) : Ping.starts g a = false
 Weapon.Seen.a_told_end_has_its_beginning: Classical.choice, Quot.sound, propext
     Weapon.Seen.a_told_end_has_its_beginning (whom n : Nat) (well : Bool) (log : List Seen.Line) (told : Seen.last whom well log = some n) : ∃ run newer old, log = newer ++ Seen.Line.ends run well :: old ∧ n = old.length + 1 ∧ Seen.Line.begins run whom ∈ old
 Weapon.Seen.an_end_counts_once: Classical.choice, Quot.sound, propext

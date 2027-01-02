@@ -623,6 +623,24 @@ def questions : List Question := [
     answer := fun case => do
       let g : Page.Grant := ⟨[(10, 20)], [(15, 15)], [80, 443], ← field (Option (List Nat)) case "pages"⟩
       return toJson (Page.asked g (← field Nat case "port") (← field (List Nat) case "named")) },
+  { name := "echo"
+    -- 192.0.2.0/25 without 192.0.2.1, 0.0.0.0/8 and 224.0.0.0/4 are permitted.
+    cases :=
+      let net := 192 * 2 ^ 24 + 2 * 2 ^ 8
+      let ask (icmp : Bool) (address count interval : Nat) : Json :=
+        json% { "icmp": $(icmp), "address": $(address), "count": $(count), "interval": $(interval) }
+      let places := [net, net + 1, net + 2, net + 126, net + 127, net + 128, 9, 2 ^ 24 - 2, 224 * 2 ^ 24 + 5]
+      let bounds := [(0, 1), (1, 1), (2, 1), (10, 1), (11, 1), (3, 0), (1, 0), (3, 2), (10, 60)]
+      places.flatMap (fun x => [ask true x 3 1, ask false x 3 1])
+        ++ bounds.map fun (count, interval) => ask true (net + 2) count interval
+    answer := fun case => do
+      let net := 192 * 2 ^ 24 + 2 * 2 ^ 8
+      let many := (224 * 2 ^ 24, 240 * 2 ^ 24 - 1)
+      let scope := [(net, net + 127), (0, 2 ^ 24 - 1), many]
+      let ends := scope.flatMap fun r => [r.1, r.2]
+      let g : Ping.Grant := ⟨scope, [(net + 1, net + 1)], ← field Bool case "icmp", ends⟩
+      let a : Ping.Asked := ⟨← field Nat case "address", ← field Nat case "count", ← field Nat case "interval"⟩
+      return if Ping.starts g a then toJson [Ping.sent a (Ping.last a), Ping.last a] else Json.null },
   { name := "changes"
     cases :=
       let scans : List (List Nat) := [[], [1], [1, 2], [2, 3], [0, 65535]]

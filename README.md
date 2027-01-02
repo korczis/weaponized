@@ -403,7 +403,7 @@ Node 22 or newer with `npm ci`, and Google Chrome or Playwright's Chromium for t
   refused every other way. `Exclusion.lean` proves that a program is handed exactly the addresses of the
   target that no exclusion holds, and `Flow.lean` that a flow hands on only permitted hosts, and none
   twice. `Page.lean` proves that a page is asked of no address that the engagement does not permit, and of none without a
-  grant for pages. The difference of two scans
+  grant for pages, and `Ping.lean` that `ping` asks one machine at most ten times, and never more than once a second. The difference of two scans
   (`lean/Weapon/Findings.lean`) loses nothing of the records that were read, before a long list is cut, and from a
   server that gives them in order the reading returns all of them or an error. The cross-layer correlation scoring
   (`lean/Weapon/Correlation.lean`) proves a vendor + time-window join is capped

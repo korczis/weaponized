@@ -1,4 +1,4 @@
-<!-- of: 5c7054cb -->
+<!-- of: 3f30abc9 -->
 # Jak weapon drží pohromadě
 
 *[English](ARCHITECTURE.md)*
@@ -137,7 +137,7 @@ spustí jako každý jiný program, takže za to, kam dosáhne, odpovídáte vy.
 
 Lean dokazuje modely těchto rozhodnutí, v [`lean/Weapon/`](../lean/Weapon): režim exec
 (`Basic`), rozsah skenu (`Egress`), sítě, které program arzenálu dostane po odečtení vyloučených adres
-(`Exclusion`), která adresa se požádá o stránku (`Page`), stroje, které jeden skener předá dalšímu (`Flow`), meze reakcí (`Guard`), původ webových
+(`Exclusion`), která adresa se požádá o stránku (`Page`), jak často se `ping` zeptá jednoho stroje (`Ping`), stroje, které jeden skener předá dalšímu (`Flow`), meze reakcí (`Guard`), původ webových
 stránek (`Live`), účinek nástroje připojeného serveru a režimy, které operace potřebuje (`Tools`), schválení takového nástroje a délka stránky nástrojů (`Catalogue`), strop skóre
 korelace (`Correlation`), rozdíl dvou skenů (`Findings`), sledování, které pokračuje po přerušeném spojení
 (`Follow`), to, jak se z nalezených znaků určí nebezpečí schopnosti (`Danger`), řetěz auditního logu (`Log`), revize případu s tím, co říká několik běhů dohromady (`Cases`), to, co smí příjemce vyvodit z exportu (`Evidence`), kdy se spustí program arzenálu (`Arsenal`), čí oprávnění platí (`Who`), co log říká o poskytovateli (`Seen`), co se smí zapsat o materiálu případu (`Handling`) a kdy je obraz disku celý a smí se zkopírovat (`Images`). Důkazy jsou o modelech. Případy v

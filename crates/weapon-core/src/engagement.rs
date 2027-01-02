@@ -32,6 +32,10 @@ pub struct Engagement {
     /// address may be scanned does not say that its pages may be read.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub http: Option<String>,
+    /// Whether echo requests may be sent to the targets. They have no port, so neither `ports` nor `targets`
+    /// alone says it.
+    #[serde(default)]
+    pub icmp: bool,
     /// Packets per second.
     pub rate: u64,
     /// The longest one run may last.
@@ -283,6 +287,17 @@ impl Engagement {
         self.permit(action, now)
     }
 
+    /// Judge echo requests: what [`Engagement::permit`] asks besides the ports, and the grant for them.
+    pub fn permit_echo(&self, action: Action, now: DateTime<Utc>) -> Result<Permit, String> {
+        if !self.icmp {
+            return Err("the engagement does not say that ICMP may be sent; when the client agrees to it, write `icmp = true`".into());
+        }
+        if !action.ports.is_empty() {
+            return Err("ICMP has no ports".into());
+        }
+        self.within(action, vec![], now)
+    }
+
     /// Judge one action. Every limit of the engagement is asked before anything is sent.
     pub fn permit(&self, action: Action, now: DateTime<Utc>) -> Result<Permit, String> {
         let asked = ports(&action.ports)?;
@@ -290,6 +305,16 @@ impl Engagement {
             let (asked, granted) = (&action.ports, &self.ports);
             return Err(format!("ports {asked} are not all within {granted}"));
         }
+        self.within(action, asked, now)
+    }
+
+    /// What holds for every action, whatever its ports are.
+    fn within(
+        &self,
+        action: Action,
+        asked: Vec<Ports>,
+        now: DateTime<Utc>,
+    ) -> Result<Permit, String> {
         let nonce = nonce();
         let second = |t: DateTime<Utc>| u64::try_from(t.timestamp()).unwrap_or(0);
         let token = ScopeToken {
@@ -402,7 +427,12 @@ impl Permit {
         {
             return Err("the scanner plans an excluded address".into());
         }
-        if !inside(&merged(ports(&plan.ports)?), &self.ports) {
+        // Only a permit for ICMP has none, and then the plan may have none either.
+        let planned = match self.ports.is_empty() && plan.ports.is_empty() {
+            true => vec![],
+            false => ports(&plan.ports)?,
+        };
+        if !inside(&merged(planned), &self.ports) {
             return Err(format!(
                 "the scanner plans ports {}, more than was asked for",
                 plan.ports
@@ -551,6 +581,43 @@ mod tests {
             .may_ask("80", open.expires)
             .unwrap_err()
             .contains("it ended"));
+    }
+
+    #[test]
+    fn an_echo_needs_a_grant_of_its_own() {
+        let now = at("2030-01-01T00:00:00Z");
+        let echo = |ports: &str| Action {
+            ports: ports.into(),
+            ..action()
+        };
+        let open = Engagement {
+            icmp: true,
+            ..engagement()
+        };
+        let said = engagement().permit_echo(echo(""), now).unwrap_err();
+        assert!(said.contains("`icmp = true`"), "{said}");
+        assert!(open
+            .permit_echo(echo("80"), now)
+            .unwrap_err()
+            .contains("no ports"));
+        assert!(open.permit_echo(echo(""), open.expires).is_err());
+        // The grant opens no scan without ports.
+        assert!(open.permit(echo(""), now).is_err());
+        let plan = |permit: &Permit, ports: &str| {
+            permit.covers(&Planned {
+                ranges: vec!["192.0.2.2".into()],
+                ports: ports.into(),
+                rate: 1.0,
+                transmits: false,
+                fingerprint: String::new(),
+                steps: vec![],
+            })
+        };
+        let permit = open.permit_echo(echo(""), now).unwrap();
+        assert_eq!(plan(&permit, ""), Ok(()));
+        // So a scanner that got this permit could probe no port.
+        assert!(plan(&permit, "80").unwrap_err().contains("plans ports 80"));
+        assert!(plan(&open.permit(action(), now).unwrap(), "").is_err());
     }
 
     #[test]
