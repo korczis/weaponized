@@ -1,0 +1,100 @@
+{
+  "operations": 51,
+  "asked": 611,
+  "requests": {
+    "as the document says": {
+      "asked": 51,
+      "listed": 51,
+      "reasons": 34,
+      "statuses": [
+        101,
+        200,
+        400,
+        403,
+        404
+      ]
+    },
+    "without the token": {
+      "asked": 43,
+      "listed": 43,
+      "reasons": 43,
+      "statuses": [
+        401
+      ]
+    },
+    "from a page of another origin": {
+      "asked": 51,
+      "listed": 51,
+      "reasons": 51,
+      "statuses": [
+        403
+      ]
+    },
+    "with an unknown name in the address": {
+      "asked": 51,
+      "listed": 51,
+      "reasons": 49,
+      "statuses": [
+        200,
+        400
+      ]
+    },
+    "with another method": {
+      "asked": 51,
+      "listed": 0,
+      "reasons": 0,
+      "statuses": [
+        405
+      ]
+    },
+    "with a body that is no JSON": {
+      "asked": 42,
+      "listed": 42,
+      "reasons": 42,
+      "statuses": [
+        400
+      ]
+    },
+    "with a body of another type": {
+      "asked": 42,
+      "listed": 42,
+      "reasons": 42,
+      "statuses": [
+        415
+      ]
+    },
+    "with an unknown name in the body": {
+      "asked": 42,
+      "listed": 42,
+      "reasons": 42,
+      "statuses": [
+        400
+      ]
+    },
+    "without a required name": {
+      "asked": 91,
+      "listed": 91,
+      "reasons": 91,
+      "statuses": [
+        400
+      ]
+    },
+    "with a value of another type": {
+      "asked": 147,
+      "listed": 147,
+      "reasons": 147,
+      "statuses": [
+        400
+      ]
+    }
+  },
+  "answers": {
+    "told": 50,
+    "with_a_schema": 0
+  },
+  "beside": [
+    "/editor/{file}",
+    "/openapi.json",
+    "/swagger"
+  ]
+}
