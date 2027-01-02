@@ -1,4 +1,4 @@
-<!-- of: db60d80e -->
+<!-- of: 5d47165f -->
 # Případy: od podkladů ke zprávě
 
 *[English](cases.md)*
@@ -323,7 +323,7 @@ třeba přes `sh()`.
 - Sektory, které přečíst nešly, jmenuje `read_errors` tak, jak je ohlásil program. Obraz je pak neúplný.
 - **Jak bylo médium chráněné, říkáte vy.** weapon ho otevírá jen pro čtení, ale připojené médium může měnit i operační systém. Použijte blokátor zápisu.
 - Vyšší oprávnění si weapon nebere. Když váš účet zařízení číst nesmí, odpověď je `denied`. Dejte mu právo číst toto jediné zařízení a nespouštějte weapon jako root.
-- Čtení zastaví Ctrl-C i zavřený terminál, pokud jste weapon nespustili přes `nohup`. Obraz z něj nevznikne, zapsané se smaže a v případu zůstane, že se o to někdo pokusil. Navázat se nedá, protože by části pocházely ze dvou okamžiků.
+- Čtení zastaví Ctrl-C i zavřený terminál, pokud jste weapon nespustili přes `nohup`. Obraz z něj nevznikne, zapsané se smaže a v případu zůstane, že se o to někdo pokusil. Když program na vadném médiu uvázne, druhé Ctrl-C ukončí weapon hned a případ se o tom nedozví. Navázat se nedá, protože by části pocházely ze dvou okamžiků.
 - `--offset` a `--bytes` přečtou jen část, vždy v násobcích 512. Část média, oddíl jako `/dev/sdb1` nebo soubor místo zařízení je `logical_export` a `--consistency` musí říct, zda se mezitím měnil.
 - Na macOS weapon ne vždy pozná, zda je zařízení celé médium. Plán i záznam pak říkají „the device that was named“, tedy zařízení, které někdo pojmenoval.
 - Potřebuje místo na dvojnásobek velikosti a ještě trochu navíc. Kolik to je a po jaké době se program zastaví, říká plán.
@@ -357,12 +357,17 @@ a originál zůstává zašifrovaný. `--right` se uloží jako vaše tvrzení. 
 | `state` | Co znamená |
 | --- | --- |
 | `opened` | Obsah je k dispozici. `change_would_show` říká, zda by formát změnu prozradil. OpenPGP ano, PDF ne. |
-| `wrong_key` | Klíč soubor neotevře, nebo někdo změnil jeho začátek. Jiný klíč se nezkouší. |
-| `no_key` | Proměnná s tímto klíčem nebyla při spuštění weaponu nastavená. |
+| `wrong_key` | Klíč soubor neotevře, nebo někdo změnil jeho začátek. Jiný klíč se nezkouší. Některá PDF se otevřou bez hesla a heslo mají jen pro svého vlastníka. |
+| `no_key` | Proměnná s tímto klíčem nebyla při spuštění weaponu nastavená, nebo byla prázdná. |
 | `changed` | Není to, co se zašifrovalo, nebo část chybí. `gpg` to pozná až na konci, proto se zapsané smaže. |
-| `unreadable` | Soubor je useknutý, poškozený, nebo je to stará zpráva bez kontroly změn. Nezůstane ani to, co by `qpdf` musel opravit. Platí to i tehdy, když `gpg` řekl víc, než z něj weapon čte. |
+| `unreadable` | Soubor může být useknutý nebo poškozený, nebo je to stará zpráva bez kontroly změn. Nezůstane ani to, co by `qpdf` musel opravit. Platí to i tehdy, když `gpg` řekl víc, než z něj weapon čte. |
 | `limit_exceeded` | Obsah je větší, než dovoluje `most_opened` v konfiguraci. Nic z něj nezůstalo. |
+| `several` | V souboru je víc zpráv OpenPGP a weapon otevře jen soubor s jednou. |
 | `not_encrypted`, `public_key`, `not_known` | Klíč nepotřebuje, potřebuje soukromý klíč, se kterým weapon nepracuje, nebo jde o jiný formát. |
+
+Když se soubor neotevřel, odpověď uvede i kód, kterým program skončil, a jeho první řádek. Ta slova jsou pro vás, weapon podle nich nerozhoduje.
+
+Co v souboru stojí za zprávou nebo za koncem PDF, v obsahu není. Každé volání vytvoří další kopii, nepotřebné proto mažte.
 
 Když program chybí, výsledek je `dependency_missing`. Nainstaluje je `brew install libewf gnupg qpdf` nebo `apt-get install ewf-tools gnupg qpdf`.
 

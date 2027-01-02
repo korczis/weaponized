@@ -14,7 +14,6 @@ use sha2::{Digest, Sha256};
 
 use crate::acquisition::{Acquisition, Segment, MEDIA};
 use crate::case::{Artifact, Case, Entry, Run};
-use crate::journal::Journal;
 use crate::store::{now, put, Cases};
 use crate::who::By;
 
@@ -54,6 +53,11 @@ fn room(needs: u64, free: u64) -> Result<(), String> {
 pub fn free(folder: &Path) -> io::Result<u64> {
     let told = rustix::fs::statvfs(folder)?;
     Ok(told.f_bavail.saturating_mul(told.f_frsize))
+}
+
+/// The free room where this folder lies, or will lie once it is made. It may be a link to another disk.
+pub fn free_at(root: &Path) -> io::Result<u64> {
+    free(root).or_else(|_| free(root.parent().unwrap_or(root)))
 }
 
 /// The folder whose files may be taken over.
@@ -266,8 +270,12 @@ fn held(folder: &Path, how: FlockOperation) -> Option<OwnedFd> {
 /// Delete what a weapon that is gone left without a name. What somebody still holds stays, and so does everything
 /// where nothing can be held.
 pub fn sweep(root: &Path) {
+    // The operator may have put it on another disk by a link.
+    let real = root.canonicalize().ok();
     // Whoever makes a folder holds the root until it holds the folder.
-    let Some(_root) = held(root, FlockOperation::LockExclusive) else {
+    let hold = |root: PathBuf| held(&root, FlockOperation::LockExclusive).map(|lock| (lock, root));
+    let locked = real.and_then(hold);
+    let Some((_root, root)) = locked else {
         return;
     };
     let all = std::fs::read_dir(root).into_iter().flatten().flatten();
@@ -275,6 +283,14 @@ pub fn sweep(root: &Path) {
         if held(&left.path(), FlockOperation::NonBlockingLockExclusive).is_some() {
             let _ = std::fs::remove_dir_all(left.path());
         }
+    }
+}
+
+/// Where the root can be held, the folder in it has to be held too, or another weapon deletes it while it is used.
+fn both(root: Option<&OwnedFd>, own: Option<OwnedFd>) -> Result<Option<OwnedFd>, String> {
+    match (root, own) {
+        (Some(_), None) => Err("a folder for the copy: it cannot be locked".into()),
+        (_, own) => Ok(own),
     }
 }
 
@@ -291,14 +307,18 @@ impl Aside {
         let folder = |path: &Path| DirBuilder::new().mode(0o700).create(path);
         match folder(root) {
             Err(e) if e.kind() != ErrorKind::AlreadyExists => return Err(because(what)(e)),
-            _ => sweep(root),
+            _ => {}
         }
+        // A program tells where a file lies without links, and a lock lies on the folder and not on a link to it.
+        let root = root.canonicalize().map_err(because(what))?;
+        sweep(&root);
         let path = root.join(unnamed());
-        let _root = held(root, FlockOperation::LockExclusive);
-        // A program tells where a file lies without links.
-        let made = folder(&path).and_then(|()| path.canonicalize());
-        let path = made.map_err(because(what))?;
-        let _held = held(&path, FlockOperation::NonBlockingLockExclusive);
+        let of_root = held(&root, FlockOperation::LockExclusive);
+        let own = folder(&path).map_err(because(what)).and_then(|()| {
+            let own = held(&path, FlockOperation::NonBlockingLockExclusive);
+            both(of_root.as_ref(), own)
+        });
+        let _held = own.inspect_err(|_| drop(std::fs::remove_dir(&path)))?;
         Ok(Self { path, _held })
     }
 
@@ -328,6 +348,46 @@ impl Drop for Aside {
     }
 }
 
+/// What one take brings into a case. The bytes get their place first, and then all lines are written at once.
+struct Entering<'a> {
+    objects: &'a Path,
+    case: Case,
+    lines: Vec<Entry>,
+    /// What no line names yet. When the lines are not written, it goes.
+    placed: Vec<PathBuf>,
+}
+
+impl Entering<'_> {
+    fn artifact(
+        &mut self,
+        new: Artifact,
+        place: impl FnOnce(&Path) -> io::Result<()>,
+        what: &str,
+    ) -> Result<String, String> {
+        match self.case.artifact_to_add(new)? {
+            Err(id) => Ok(id),
+            Ok(new) => {
+                let to = self.objects.join(&new.sha256);
+                place(&to).map_err(because(what))?;
+                let known = self.case.artifacts.iter().any(|a| a.sha256 == new.sha256);
+                self.placed.extend((!known).then_some(to));
+                let id = new.id.clone();
+                self.case.artifacts.push(new.clone());
+                self.lines.push(Entry::Artifact(new));
+                Ok(id)
+            }
+        }
+    }
+}
+
+impl Drop for Entering<'_> {
+    fn drop(&mut self) {
+        self.placed.iter().for_each(|path| {
+            let _ = std::fs::remove_file(path);
+        });
+    }
+}
+
 /// An acquisition in a case.
 pub struct Taken {
     pub id: String,
@@ -336,11 +396,9 @@ pub struct Taken {
 }
 
 impl Cases {
-    /// Copy files into a case and then the record that makes one acquisition of them. The record comes last: files
-    /// without it are never told as an image.
-    ///
-    /// A run that made the files is entered between them and the record, when all that needs room is on the disk. So
-    /// a journal tells no run with an image that it does not hold.
+    /// Copy files into a case, with the record that makes one acquisition of them and the run that made them. All that
+    /// needs room is on the disk before the first line, and the lines are one write: the files, the run, the record.
+    /// So the case holds all of it or nothing.
     pub fn take<'a>(
         &self,
         id: &str,
@@ -375,7 +433,12 @@ impl Cases {
             copied.push((path, sha256));
         }
         let mut journal = self.journal(id)?;
-        let mut case = Case::of(id, &journal.lines, &journal.head);
+        let mut entering = Entering {
+            objects: &objects,
+            case: Case::of(id, &journal.lines, &journal.head),
+            lines: Vec::new(),
+            placed: Vec::new(),
+        };
         let new = |name: &str, media: &str| Artifact {
             id: String::new(),
             sha256: String::new(),
@@ -390,9 +453,8 @@ impl Cases {
         for (found, (path, sha256)) in files.iter().zip(copied) {
             let mut new = new(&found.name, "application/octet-stream");
             (new.sha256, new.bytes) = (sha256.clone(), found.bytes);
-            let to = objects.join(&sha256);
-            let keep = || std::fs::rename(&path, to);
-            let id = enter(&mut journal, &mut case, new, caller, keep)?;
+            let place = |to: &Path| std::fs::rename(&path, to);
+            let id = entering.artifact(new, place, "the artifact was not written")?;
             segments.push(Segment {
                 artifact: id,
                 name: found.name.clone(),
@@ -401,17 +463,22 @@ impl Cases {
             });
         }
         let (mut record, run) = record(segments);
-        let run = run.map(|run| case.run_to_add(run)).transpose()?;
+        let run = run.map(|run| entering.case.run_to_add(run)).transpose()?;
         record.run = run.as_ref().map(|run| run.id.clone());
         let text = serde_json::to_string_pretty(&record).expect("a record holds only texts") + "\n";
         let mut new = new(&format!("{}.acquisition.json", files[0].name), MEDIA);
         (new.sha256, new.bytes) = (crate::journal::hash(text.as_bytes()), text.len() as u64);
         let sha256 = new.sha256.clone();
-        put(&objects, &sha256, text.as_bytes()).map_err(because("the record was not written"))?;
-        if let Some(run) = run {
-            journal.append(now(), caller, Entry::Run(run))?;
-        }
-        let id = enter(&mut journal, &mut case, new, caller, || Ok(()))?;
+        entering.lines.extend(run.map(Entry::Run));
+        let place = |_: &Path| put(&objects, &sha256, text.as_bytes());
+        let id = entering.artifact(new, place, "the record was not written")?;
+        let lines = std::mem::take(&mut entering.lines);
+        let written = journal.append_all(now(), caller, lines);
+        // A line that may stand there has to find its bytes.
+        entering
+            .placed
+            .retain(|_| written.is_err() && !journal.torn);
+        written?;
         Ok(Taken { id, sha256, record })
     }
 
@@ -476,21 +543,17 @@ fn is(known: &Artifact, sha256: &str) -> Result<(), String> {
     }
 }
 
-/// Write the line of an artifact after its bytes. The same bytes from the same place are entered once.
-fn enter(
-    journal: &mut Journal,
-    case: &mut Case,
-    new: Artifact,
-    caller: By,
-    keep: impl FnOnce() -> io::Result<()>,
-) -> Result<String, String> {
-    match case.artifact_to_add(new)? {
-        Err(id) => Ok(id),
-        Ok(new) => {
-            keep().map_err(because("the artifact was not written"))?;
-            journal.append(now(), caller, Entry::Artifact(new.clone()))?;
-            case.artifacts.push(new);
-            Ok(case.artifacts[case.artifacts.len() - 1].id.clone())
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Another weapon sweeps what it can lock.
+    #[test]
+    fn a_folder_that_cannot_be_held_is_not_used_where_the_others_can() {
+        let lock = || held(&std::env::temp_dir(), FlockOperation::NonBlockingLockShared);
+        let (root, own) = (lock(), lock());
+        assert!(both(root.as_ref(), None).is_err());
+        assert!(both(root.as_ref(), own).unwrap().is_some());
+        assert!(both(None, None).unwrap().is_none());
     }
 }

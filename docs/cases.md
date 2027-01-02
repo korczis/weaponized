@@ -327,7 +327,7 @@ started, as `sh()` does.
 - Sectors that could not be read are named in `read_errors`, as the program told them. The image is then partial.
 - **How the medium was protected is your word.** weapon opens it for reading only, and an operating system may still write to it when it is mounted. Use a write blocker.
 - weapon takes no higher right. When your account may not read the device, the answer is `denied`. Give it the right to read this one device; do not run weapon as root.
-- Ctrl-C stops it, and so does a terminal that closes, unless you started weapon with `nohup`. Nothing of it becomes an image, what was written is deleted, and the case says that it was tried. An acquisition is not resumed, because its parts would come from two moments.
+- Ctrl-C stops it, and so does a terminal that closes, unless you started weapon with `nohup`. Nothing of it becomes an image, what was written is deleted, and the case says that it was tried. When the program hangs on a broken medium, a second Ctrl-C ends weapon at once, and the case does not hear of it. An acquisition is not resumed, because its parts would come from two moments.
 - `--offset` and `--bytes` read a part, in multiples of 512. A part, a partition such as `/dev/sdb1`, or a file instead of a device is a `logical_export`, and `--consistency` has to say whether it changed meanwhile.
 - On macOS weapon cannot always tell whether a device is a whole medium. Then the plan and the record say "the device that was named".
 - It needs room for twice the size and a little more. The plan says how much, and after which time the program is stopped.
@@ -361,12 +361,17 @@ the original stays encrypted. `--right` is kept as your word. The answer says in
 | `state` | What it means |
 | --- | --- |
 | `opened` | The content is there. `change_would_show` says whether the format would have told a change. OpenPGP does, a PDF does not. |
-| `wrong_key` | The key does not open it, or the beginning of the file was changed. No other key is tried. |
-| `no_key` | The variable of this key was not set when weapon started. |
+| `wrong_key` | The key does not open it, or the beginning of the file was changed. No other key is tried. Some PDF need no password to open and have one for their owner alone. |
+| `no_key` | The variable of this key was not set, or was empty, when weapon started. |
 | `changed` | It is not what was encrypted, or a part is missing. `gpg` notices that at the end, so what it wrote is deleted. |
-| `unreadable` | It is cut or damaged, or an old message without a check against changes. What `qpdf` would have to mend is not kept either. Also when `gpg` said more than weapon reads of it. |
+| `unreadable` | It can be cut or damaged, or an old message without a check against changes. What `qpdf` would have to mend is not kept either. Also when `gpg` said more than weapon reads of it. |
 | `limit_exceeded` | The content is larger than `most_opened` of the configuration allows. Nothing was kept. |
+| `several` | The file holds more than one OpenPGP message, and weapon opens only a file with one. |
 | `not_encrypted`, `public_key`, `not_known` | It needs no key, it needs a private key, which weapon does not use, or it is another format. |
+
+When it was not opened, the answer also tells with what code the program ended, and its first line. Those words are for you: weapon does not judge by them.
+
+What stands in the file behind the message or behind the end of the PDF is not in the content. Each call makes another copy, so delete those you no longer need.
 
 Without the program the outcome is `dependency_missing`. Install them with `brew install libewf gnupg qpdf`, or with `apt-get install ewf-tools gnupg qpdf`.
 

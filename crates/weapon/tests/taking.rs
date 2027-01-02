@@ -63,6 +63,7 @@ fn stand_ins() -> &'static PathBuf {
                  say() {{ sed -e \"s/4194304 bytes/$size bytes/\" \"$1\"; }}\n\
                  case $how in\n\
                  how=slow) image; trap \"echo closed > '{d}/closed'; exit 1\" INT; while :; do sleep 0.05; done;;\n\
+                 how=deaf) image; trap '' INT; echo $$ > '{d}/deaf'; while :; do sleep 0.05; done;;\n\
                  how=cut) image; cat '{d}/acquired-cut'; exit 1;;\n\
                  how=killed) image; kill -KILL $$;;\n\
                  how=full) image; cat '{d}/acquired-full'; exit 1;;\n\
@@ -86,10 +87,10 @@ fn stand_ins() -> &'static PathBuf {
                  [ \"$key\" = '{KEY}' ] || {{ cat '{d}/gpg-wrong' >&2; exit 2; }}\n\
                  case $how in\n\
                  how=slow) cat '{d}/content'; exec sleep 60;;\n\
-                 how=changed|how=cut|how=no-check) cat '{d}/content'; cat \"{d}/gpg-${{how#how=}}\" >&2; exit 2;;\n\
+                 how=changed|how=cut|how=no-check|how=two-messages|how=two-messages-other) cat '{d}/content'; cat \"{d}/gpg-${{how#how=}}\" >&2; exit 2;;\n\
                  how=private-key) cat '{d}/gpg-private-key' >&2; exit 2;;\n\
                  how=signed-only) cat '{d}/content'; cat '{d}/gpg-signed-only' >&2;;\n\
-                 how=named) cat '{d}/content'; cat '{d}/gpg-named' >&2;;\n\
+                 how=named|how=two-keys) cat '{d}/content'; cat \"{d}/gpg-${{how#how=}}\" >&2;;\n\
                  how=some|how=many) cat '{d}/content'; n=200; [ $how = how=some ] || n=40000\n\
                    i=0; while [ $i -lt $n ]; do echo '[GNUPG:] ENC_TO 0000000000000000 18 0'; i=$((i+1)); done >&2\n\
                    cat '{d}/gpg-opened' >&2;;\n\
@@ -99,11 +100,12 @@ fn stand_ins() -> &'static PathBuf {
             ("qpdf", format!(
                 "{}IFS= read -r key\n\
                  if [ \"$1\" = --requires-password ]; then\n\
-                   case $how in how=plain) exit 2;; how=odd) echo 'damaged' >&2; exit 2;; how=dead) kill -KILL $$;;\n\
+                   case $how in how=plain) exit 2;; how=odd) printf '\\033[1mdamaged\\n' >&2; exit 2;; how=dead) kill -KILL $$;;\n\
                    how=hangs) exec sleep 60;; esac\n\
                    [ \"$key\" = '{KEY}' ] && exit 3; exit 0\n\
                  fi\n\
-                 cat '{d}/content'; echo \"qpdf $*\"; env; [ \"$how\" != how=mended ] || {{ echo 'operation succeeded with warnings' >&2; exit 3; }}",
+                 cat '{d}/content'; echo \"qpdf $*\"; env; [ \"$how\" != how=mended ] || {{ echo 'operation succeeded with warnings' >&2; exit 3; }}\n\
+                 [ \"$how\" != how=prints ] || {{ echo \"no such password: $key\" >&2; exit 5; }}",
                 how("encrypted")
             )),
         ] {
@@ -595,37 +597,39 @@ fn a_medium_that_the_user_may_not_read_is_told_as_that() {
 /// Ctrl-C and a terminal that closes end it alike, but for a weapon that was told to stay when its terminal closes.
 #[test]
 fn a_person_stops_it_and_nothing_of_it_is_an_image() {
-    let mut all = vec![("-INT", false), ("-INT", true)];
+    let mut all = vec![("-INT", Terminal::Open), ("-INT", Terminal::Closed)];
     // A test that was itself started to outlive its terminal hands that on.
     let heard = Command::new("/bin/sh")
         .args(["-c", "kill -HUP $$"])
         .status();
     match heard.unwrap().success() {
         true => println!("SIGHUP is ignored here, so a terminal that closes is not tested"),
-        false => all.push(("-HUP", false)),
+        false => all.push(("-HUP", Terminal::Open)),
     }
-    for (signal, stays) in all {
-        stopped_by(signal, stays);
+    for (signal, terminal) in all {
+        stopped_by(signal, terminal);
     }
 }
 
-fn stopped_by(signal: &str, stays: bool) {
-    let dir = stand_ins();
-    let _ = std::fs::remove_file(dir.join("closed"));
-    let place = place(
-        &format!("stopped{signal}-{stays}"),
-        &[("stick", medium("slow"))],
-        "",
-    );
+/// What weapon was started in, and what became of it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Terminal {
+    Open,
+    /// It was told to stay, as by `nohup`, and nobody reads its words any more.
+    Closed,
+}
+
+/// An acquisition that runs and was told once how far it is.
+fn begun(place: &Place, terminal: Terminal) -> std::process::Child {
     let plan = place.plan("stick", &[]).unwrap()["plan"]
         .as_str()
         .unwrap()
         .to_string();
     let mut command = Weapon::command(&place.weapon.config);
     command.args(place.words("stick")).args(["--start", &plan]);
-    let mut command = match stays {
-        false => command,
-        true => {
+    let mut command = match terminal {
+        Terminal::Open => command,
+        Terminal::Closed => {
             // As `nohup` does it.
             let mut shell = Command::new("/bin/sh");
             shell.args(["-c", "trap '' HUP; exec \"$@\"", "sh"]);
@@ -634,7 +638,7 @@ fn stopped_by(signal: &str, stays: bool) {
             shell
         }
     };
-    let mut child = command
+    let child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -644,21 +648,48 @@ fn stopped_by(signal: &str, stays: bool) {
         assert!(Instant::now() < until, "it did not start");
         std::thread::sleep(Duration::from_millis(50));
     }
+    child
+}
+
+fn tell(signal: &str, pid: u32) -> bool {
+    let told = Command::new("/bin/kill")
+        .args([signal, &pid.to_string()])
+        .stderr(Stdio::null())
+        .status();
+    told.unwrap().success()
+}
+
+/// Wait for its end, and end it when it has none.
+fn ended(mut child: std::process::Child) -> std::process::Output {
+    let until = Instant::now() + Duration::from_secs(60);
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() > until {
+            child.kill().unwrap();
+            panic!("it did not end");
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    child.wait_with_output().unwrap()
+}
+
+fn stopped_by(signal: &str, terminal: Terminal) {
+    let dir = stand_ins();
+    let _ = std::fs::remove_file(dir.join("closed"));
+    let place = place(
+        &format!("stopped{signal}-{terminal:?}"),
+        &[("stick", medium("slow"))],
+        "",
+    );
+    let mut child = begun(&place, terminal);
+    if terminal == Terminal::Closed {
+        drop(child.stderr.take());
+        assert!(tell("-HUP", child.id()));
+    }
     // Long enough to be told once how far it is.
     std::thread::sleep(Duration::from_secs(4));
-    let pid = child.id().to_string();
-    if stays {
-        let told = Command::new("/bin/kill").args(["-HUP", &pid]).status();
-        assert!(told.unwrap().success());
-        std::thread::sleep(Duration::from_secs(1));
-        assert!(child.try_wait().unwrap().is_none(), "it did not stay");
-    }
-    assert!(Command::new("/bin/kill")
-        .args([signal, &pid])
-        .status()
-        .unwrap()
-        .success());
-    let out = child.wait_with_output().unwrap();
+    assert!(child.try_wait().unwrap().is_none(), "it did not stay");
+    assert!(tell(signal, child.id()));
+    let out = ended(child);
     let (said, done) = (
         String::from_utf8_lossy(&out.stderr),
         serde_json::from_slice::<Value>(&out.stdout),
@@ -676,13 +707,44 @@ fn stopped_by(signal: &str, stays: bool) {
             .contains("bytes that were written are deleted"),
         "{done}"
     );
-    assert!(said.contains("bytes written of at most 8192"), "{said}");
+    assert_eq!(
+        said.contains("bytes written of at most 8192"),
+        terminal == Terminal::Open,
+        "{said}"
+    );
     assert!(
         dir.join("closed").exists(),
         "the program was not asked to end"
     );
     assert_eq!((place.view("artifacts").len(), place.copies()), (0, 0));
     assert_eq!(place.view("runs")[0]["outcome"], "cancelled");
+}
+
+/// A program that hangs is asked to end and then waited for. Who does not want to wait says so again.
+#[test]
+fn a_second_signal_ends_weapon_at_once_and_what_it_started() {
+    let dir = stand_ins();
+    let place = place("twice", &[("stick", medium("deaf"))], "");
+    let child = begun(&place, Terminal::Open);
+    let until = Instant::now() + Duration::from_secs(60);
+    let program = loop {
+        let said = std::fs::read_to_string(dir.join("deaf")).unwrap_or_default();
+        match said.trim().parse::<u32>() {
+            Ok(pid) => break pid,
+            Err(_) => assert!(Instant::now() < until, "it did not start"),
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    assert!(tell("-INT", child.id()));
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(tell("-INT", child.id()));
+    assert_eq!(ended(child).status.code(), Some(130));
+    while tell("-0", program) {
+        assert!(Instant::now() < until, "the program goes on without weapon");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    // What it left goes when the cases are next opened.
+    assert!(place.view("runs").is_empty() && place.copies() == 0);
 }
 
 #[test]
@@ -879,11 +941,32 @@ fn every_other_end_is_told_apart_and_nothing_of_it_is_kept() {
             "contract_failed",
         ),
         (
+            "q.pdf",
+            pdf("prints"),
+            "archive",
+            "unreadable",
+            "contract_failed",
+        ),
+        (
             "l.pdf",
             pdf("mended"),
             "archive",
             "unreadable",
             "contract_failed",
+        ),
+        (
+            "o.gpg",
+            openpgp("two-messages"),
+            "archive",
+            "several",
+            "invalid_input",
+        ),
+        (
+            "p.gpg",
+            openpgp("two-messages-other"),
+            "archive",
+            "several",
+            "invalid_input",
         ),
         // It tells more than is read of it, and the word that it is encrypted may be in the rest.
         (
@@ -912,8 +995,25 @@ fn every_other_end_is_told_apart_and_nothing_of_it_is_kept() {
             (&done["folder"], &done["files"], &done["id"]),
             (&json!(null), &json!([]), &json!(null))
         );
+        // The password that only the owner needs is no fault of the file.
+        let owner = name.ends_with(".pdf") && state == "wrong_key";
+        let limits = done["limits"].as_str().unwrap();
+        assert_eq!(limits.contains("for their owner alone"), owner, "{limits}");
+        // How the program ended, and its first words for people. They are no part of the judgement.
+        let says = match name {
+            "a.gpg" => "`gpg` ended with code 2 and said: gpg: ",
+            "h.pdf" => "`qpdf` ended with code 0 and said nothing",
+            "j.pdf" => "`qpdf` ended with code 2 and said: [1mdamaged",
+            "k.pdf" => "`qpdf` ended by a signal and said nothing",
+            "l.pdf" => "`qpdf` ended with code 3 and said: operation succeeded with warnings",
+            "q.pdf" => "`qpdf` ended with code 5 and said something that holds the key",
+            _ => "",
+        };
+        assert!(limits.contains(says), "{name}: {limits}");
+        assert!(!done.to_string().contains(KEY), "{name}");
         n += 1;
         let runs = place.view("runs");
+        assert!(runs[n - 1]["limits"].as_str().unwrap().contains(says));
         assert_eq!(
             (runs.len(), &runs[n - 1]["outcome"]),
             (n, &json!(outcome)),
@@ -980,12 +1080,12 @@ fn every_other_end_is_told_apart_and_nothing_of_it_is_kept() {
     }
 }
 
-/// The words of a message that its sender chose, and a message for hundreds of people.
+/// The words of a message that its sender chose, one that opens with either of two keys, and one for hundreds of people.
 #[test]
 fn a_right_key_opens_whatever_the_message_says_of_itself() {
     stand_ins();
     let place = place("says", &[], "");
-    for how in ["named", "some"] {
+    for how in ["named", "two-keys", "some"] {
         let artifact = place.add(&format!("{how}.gpg"), &openpgp(how));
         let done = place.open(&artifact, "archive").unwrap();
         assert_eq!(done["state"], "opened", "{how}: {done}");
@@ -1217,8 +1317,14 @@ fn the_real_gpg_and_qpdf_open_what_the_test_encrypted_and_nothing_that_was_chang
     let stream = |all: &[u8]| all.windows(7).position(|w| w == b"stream\n").unwrap() + 27;
     for (name, bytes, key, state) in [
         ("mail.gpg", good.clone(), "archive", "opened"),
+        (
+            "two.gpg",
+            [&named[..], &good].concat(),
+            "archive",
+            "several",
+        ),
         ("letter.asc", armored, "archive", "opened"),
-        ("named.gpg", named, "archive", "opened"),
+        ("named.gpg", named.clone(), "archive", "opened"),
         ("zeros.gpg", zeros, "archive", "limit_exceeded"),
         ("wrong.gpg", good.clone(), "other", "wrong_key"),
         (

@@ -75,6 +75,8 @@ pub struct Journal {
     pub head: String,
     /// Where the last whole line ends. What a crash left behind it was never confirmed to anybody.
     end: u64,
+    /// The last write failed and could not be taken back.
+    pub torn: bool,
 }
 
 impl Journal {
@@ -131,6 +133,7 @@ impl Journal {
             lines,
             head,
             end: end as u64,
+            torn: false,
         })
     }
 
@@ -141,19 +144,35 @@ impl Journal {
         by: impl Into<By<'a>>,
         entry: Entry,
     ) -> Result<(), String> {
+        self.append_all(at, by, vec![entry])
+    }
+
+    /// Write lines that belong together with one write. When that fails, none of them stands there.
+    pub fn append_all<'a>(
+        &mut self,
+        at: String,
+        by: impl Into<By<'a>>,
+        entries: Vec<Entry>,
+    ) -> Result<(), String> {
         let by = by.into();
-        let (n, prev) = (self.lines.len() + 1, self.head.clone());
-        let line = Line {
-            n,
-            version: VERSION,
-            prev,
-            at,
-            caller: by.door.into(),
-            who: by.who.cloned(),
-            entry,
-        };
-        let mut text = serde_json::to_string(&line).expect("a line holds only texts and numbers");
-        text.push('\n');
+        let (mut text, mut head, mut lines) = (String::new(), self.head.clone(), Vec::new());
+        for entry in entries {
+            let line = Line {
+                n: self.lines.len() + lines.len() + 1,
+                version: VERSION,
+                prev: head,
+                at: at.clone(),
+                caller: by.door.into(),
+                who: by.who.cloned(),
+                entry,
+            };
+            let mut one =
+                serde_json::to_string(&line).expect("a line holds only texts and numbers");
+            one.push('\n');
+            head = hash(one.as_bytes());
+            text += &one;
+            lines.push(line);
+        }
         let written = || -> io::Result<()> {
             self.file.set_len(self.end)?;
             self.file.seek(SeekFrom::Start(self.end))?;
@@ -161,10 +180,14 @@ impl Journal {
             self.file.sync_all()
         };
         let mut written = written;
-        written().map_err(|e| format!("the journal {}: {e}", self.path.display()))?;
+        if let Err(e) = written() {
+            self.torn = self.file.set_len(self.end).is_err();
+            let left = ["", "; what was written may still stand there"][usize::from(self.torn)];
+            return Err(format!("the journal {}: {e}{left}", self.path.display()));
+        }
         self.end += text.len() as u64;
-        self.head = hash(text.as_bytes());
-        self.lines.push(line);
+        self.head = head;
+        self.lines.extend(lines);
         Ok(())
     }
 }
@@ -184,9 +207,12 @@ mod tests {
             lines: Vec::new(),
             head: START.into(),
             end: 0,
+            torn: false,
         };
         let told = journal.append("now".into(), "test", Entry::Opened(Opened::default()));
-        assert!(told.unwrap_err().starts_with("the journal "));
+        let told = told.unwrap_err();
+        assert!(told.starts_with("the journal ") && told.ends_with("may still stand there"));
+        assert!(journal.torn);
         assert!(journal.lines.is_empty() && journal.head == START);
         std::fs::remove_file(&path).unwrap();
     }

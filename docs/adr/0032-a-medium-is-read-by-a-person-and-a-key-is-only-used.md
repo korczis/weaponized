@@ -42,15 +42,20 @@ on. How does weapon use them, so that nobody reads a medium by accident, takes a
 - **Only all of a device is an image of a whole medium.** A part of it, a partition or a file is an export of chosen data, and somebody has to say whether it changed
   meanwhile. Linux tells a partition under the number of the device, macOS only by its name. Where neither tells it, the plan and the record say "the device that was
   named", and not that it is a whole medium.
-- **The run is entered when the case holds the image.** Files, then the run, then the record that makes an image of them. If the disk is full or somebody stops weapon
-  while the image is copied, the journal tells that end and no image.
+- **The case holds all of an image or nothing of it.** First the files and the record get their place on the disk. Then the journal gets its lines with one write: the files,
+  the run that made them, and last the record that makes an image of them. If the disk is full or somebody stops weapon before that, what was placed is removed, and the journal
+  tells that end and no artifact.
 - **What was stopped is not an image.** The case keeps that it was tried and how it ended, and the files are deleted.
 - **A key is used and not looked for.** One key is tried once. The caller says on what ground it may be used, and the case keeps that as their word. The key goes
   to the program on its standard input. Only its name is written down. When nothing has that name, it is neither repeated nor logged, not even as a hash: people write the key itself there.
 - **The content gets a name when the format said that it is unchanged.** A PDF cannot say that, and then the answer says so. What a program had to mend is not kept.
   The case is told first and the content gets its name after that, so no content lies under a name that no case knows of.
+- **A message may open with each of several keys.** `gpg` then tells also of the one that did not fit, and what it says at the end decides. A file that holds more than one message is
+  refused as `several`, whichever of them the key opens.
 - **What was not read says nothing.** weapon reads the first 1 MiB of what a program says beside its content. When there was more, the state is `unreadable`, and never
   "not encrypted" because a line was not found. A line of the status counts by its exact words: a message carries a name that its sender chose, and that can look like a word of `gpg`.
+- **A program that did not open the file is quoted.** The answer and the run tell its exit code and the first line that it wrote for people, short and without control characters. Nothing is
+  judged by that line, because it can hold what a sender chose. If the key stood in it, the line would not be told.
 - **A content has a most size**, `most_opened`, 4 GiB unless set. Three hundred bytes can hold hundreds of megabytes.
 
 The models are `lean/Weapon/Taking.lean` and `lean/Weapon/Opening.lean`. They prove the judgement over what was read: nothing cut or failed is taken, and no content is
@@ -76,9 +81,17 @@ kept unless its format said that it is unchanged or can say nothing. They do not
   prevents an accident and stops no attacker: whoever runs a command there can take the variable away. A joined server gets only the variables that its entry names, so it does not carry it.
 - **A medium that is exchanged for another one of the same size is not noticed** between the plan and the start. Whoever starts it has to look which medium is connected.
 - **A program that is exchanged for another one of the same version is not noticed** either, when it lies at the same place. The plan shows at the command line where it lies.
-- Ctrl-C and a terminal that closes stop the program first, and the case says so. A weapon that is killed otherwise leaves what it had written in a hidden folder beside the log: a part of an
+- Ctrl-C and a terminal that closes stop the program first, and the case says so. A program can hang where no signal reaches it, on a medium that is broken. So a second Ctrl-C ends weapon at
+  once and kills the program if it can be killed. Then the case does not say that it was tried; the audit log holds the start without an end. A weapon that is killed otherwise leaves what it had written in a hidden folder beside the log: a part of an
   image, or of the decrypted content. weapon deletes it when it next opens the cases of this log, not before. Only the user of weapon can read the folder, and deleting it
   does not wipe the medium under it. The folder is held by a lock while it is used, so what another weapon writes there stays. On a file system without such locks nothing is deleted.
+- **A weapon that is killed while the case takes an image** can leave files in the case that no line names. They take room, and no view shows them. Taking the same image again uses their
+  place, and `weapon case forget` deletes them with the case. weapon does not remove them by itself: after a journal was shortened, the same rule would delete evidence. When the power fails in the one
+  write, the first of its lines can stand alone. Then the case has files without a record, which are never told as an image.
+- **Opening can fill the disk.** `most_opened` bounds one content, and every call makes another copy, as `working_copy` does. weapon stops when only its reserve is free, and who may open files
+  there can use the rest up. The copies are for the operator to delete.
+- Words behind the end of an armored message or of a PDF are not in the content, and the limits of the answer say so. A PDF with a password for its owner alone opens without one; with a wrong
+  key the state is `wrong_key`, and the answer names that possibility.
 - A weapon that is killed between the entry and the name leaves a case that tells of a copy which is not there. The other order would leave content that nobody knows of.
 - A file that was changed or cut near its beginning looks to `gpg` like a wrong key. The answer names both.
 - A key stands in the environment of weapon while it runs, and whoever has that account can read it there.

@@ -221,7 +221,7 @@ starts = ["8c", "8d", "c3", "84", "85", "c1", "2d2d2d2d2d424547494e20504750204d4
 gives = "words"
 name = "opened"
 media = "application/octet-stream"
-limits = "The format tells whether the content was changed since it was encrypted, and it was not."
+limits = "The format tells whether the content was changed since it was encrypted, and it was not. Words that stand in the file after the message are not in the content."
 
 # It is asked first whether the key fits.
 [[document]]
@@ -248,4 +248,4 @@ starts = ["255044462d"]
 gives = "words"
 name = "opened.pdf"
 media = "application/pdf"
-limits = "A PDF holds no check of its own, so a change since it was encrypted would not be seen. The pages are those of the original, and the file around them was written anew."
+limits = "A PDF holds no check of its own, so a change since it was encrypted would not be seen. The pages are those of the original, and the file around them was written anew. What stands in the file behind the end of the PDF is not in the content."

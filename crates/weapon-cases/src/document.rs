@@ -141,7 +141,8 @@ pub struct Said {
     pub version: String,
     pub went: Went,
     pub out: Vec<u8>,
-    /// The first of what it said on stderr. It may quote the document, so nobody is told it.
+    /// The first of what it said on stderr. It may quote the document, so nobody is told it, but
+    /// for one line of a program that did not open an encrypted file.
     pub err: String,
     /// It said more on stderr than stands in `err`.
     pub cut: bool,

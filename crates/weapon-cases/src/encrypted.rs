@@ -21,6 +21,8 @@ pub enum State {
     NotEncrypted,
     /// It opens with a private key, and weapon takes none.
     PublicKey,
+    /// There is more than one message in the file.
+    Several,
     /// The format is not one that weapon opens.
     NotKnown,
 }
@@ -30,6 +32,8 @@ pub enum State {
 pub struct Seen {
     /// The program said more than was read of it, so what was not found in its words may still stand there.
     pub cut: bool,
+    /// It found another message behind the first.
+    pub several: bool,
     /// The format can tell that its content was changed.
     pub tells: bool,
     /// The program ended with 0.
@@ -50,8 +54,8 @@ pub struct Seen {
 pub fn judge(seen: Seen) -> State {
     match seen {
         Seen { cut: true, .. } => State::Unreadable,
+        Seen { several: true, .. } => State::Several,
         Seen { changed: true, .. } => State::Changed,
-        Seen { wrong: true, .. } => State::WrongKey,
         Seen {
             ended: true,
             opened: true,
@@ -60,6 +64,8 @@ pub fn judge(seen: Seen) -> State {
             ..
         } if intact || !tells => State::Opened,
         Seen { opened: true, .. } => State::Unreadable,
+        // A message may open with each of several keys, and the program tells of all that did not fit.
+        Seen { wrong: true, .. } => State::WrongKey,
         Seen { public: true, .. } => State::PublicKey,
         Seen { plain: true, .. } => State::NotEncrypted,
         _ => State::Unreadable,
@@ -68,6 +74,9 @@ pub fn judge(seen: Seen) -> State {
 
 /// What `gpg` tells when the key does not open the session key of the message.
 const WRONG: [&str; 3] = ["ERROR", "symkey_decrypt.maybe_error", "11_BAD_PASSPHRASE"];
+
+/// What it tells of a second message in the file. It opens none of a file that has two.
+const SEVERAL: [&str; 2] = ["ERROR", "decryption.early_plaintext"];
 
 /// What `gpg` wrote to its status. Its other words are for people and change with their language.
 ///
@@ -80,6 +89,7 @@ pub fn openpgp(said: &str, code: Option<i32>, cut: bool) -> Seen {
     let ended = code == Some(0);
     Seen {
         cut,
+        several: all.iter().any(|words| words.starts_with(&SEVERAL)),
         tells: true,
         ended,
         opened: is("DECRYPTION_OKAY"),
@@ -118,11 +128,12 @@ impl State {
         match self {
             Self::Opened => "The key opened it.",
             Self::WrongKey => "The key does not open it, or the beginning of the file is not as it was when it was encrypted: the program tells both the same way. Nothing was kept, and weapon tries no other key.",
-            Self::NoKey => "The configuration names the key, and the variable that holds it was not set when weapon started. No program was started.",
+            Self::NoKey => "The configuration names the key, and the variable that holds it was not set, or was empty, when weapon started. No program was started.",
             Self::Changed => "It is not as it was when it was encrypted: it was changed or cut. The program notices that only at the end, so nothing of what it wrote was kept.",
-            Self::Unreadable => "The program did not open it to its end without a fault. It is cut or damaged, or it was made without the check that shows a change. Nothing was kept.",
+            Self::Unreadable => "The program did not open it to its end without a fault. It can be cut or damaged, or made without the check that shows a change. Nothing was kept.",
             Self::NotEncrypted => "It is not encrypted, so no key is needed for it. `working_copy` copies it.",
             Self::PublicKey => "It was encrypted for a private key, and weapon uses none. Whoever holds the key opens it and hands the content over.",
+            Self::Several => "The file holds more than one message, and weapon opens only a file that holds one. Nothing was kept, also of a message that the key opens.",
             Self::NotKnown => "It starts neither as an OpenPGP message nor as a PDF, and weapon opens no other format. No program was started.",
         }
     }
@@ -153,8 +164,10 @@ mod tests {
             let (what, code) = head.split_once(' ').unwrap();
             let state = judge(openpgp(said, code.parse().ok(), false));
             let wanted = match what {
-                // The last one carries the name `x_BAD_PASSPHRASE`, which its sender chose.
-                "opened" | "armored" | "ocb" | "signed" | "named" => State::Opened,
+                // `named` carries the name `x_BAD_PASSPHRASE`, which its sender chose. `two-keys` opens with either of
+                // two, and the other one was tried first.
+                "opened" | "armored" | "ocb" | "signed" | "named" | "two-keys" => State::Opened,
+                "two-messages" | "two-messages-other" => State::Several,
                 "wrong" | "changed-beginning" => State::WrongKey,
                 "changed" | "changed-ocb" => State::Changed,
                 "cut" | "no-check" | "not-openpgp" => State::Unreadable,
@@ -164,7 +177,7 @@ mod tests {
             assert_eq!(state, wanted, "{what}");
             heard += 1;
         }
-        assert_eq!(heard, 14);
+        assert_eq!(heard, 17);
         // A program that was ended by a signal, and the words without the code.
         let good = GPG.split("== ").nth(1).unwrap();
         assert_eq!(judge(openpgp(good, None, false)), State::Unreadable);
@@ -212,6 +225,7 @@ mod tests {
             (State::Unreadable, Outcome::Unreadable),
             (State::NotEncrypted, Outcome::InvalidInput),
             (State::PublicKey, Outcome::InvalidInput),
+            (State::Several, Outcome::InvalidInput),
             (State::NotKnown, Outcome::InvalidInput),
         ] {
             assert_eq!(state.outcome(), outcome);

@@ -12,13 +12,13 @@ use serde_json::{json, Map, Value};
 use weapon_cases::acquisition::{self, belonging, Acquisition, Given, Segment};
 use weapon_cases::document::{self, Beside, Document, Said, Went, CUT};
 use weapon_cases::image::{Agrees, Judged};
-use weapon_cases::intake::{free, Aside, Folder, Taken, SPARE};
+use weapon_cases::intake::{free_at, Aside, Folder, Taken, SPARE};
 use weapon_cases::medium::{look, Is, No};
 use weapon_cases::taking::{taken, took, End, Range, Took};
 use weapon_cases::who::Kind;
 use weapon_cases::{journal, store, Case, Cases, Outcome, Run};
 
-use crate::cases::hashed_too;
+use crate::cases::{cases, hashed_too};
 use crate::config;
 use crate::document::{Answered, Place};
 use crate::images::copies;
@@ -188,11 +188,9 @@ impl Desk<'_> {
                 limits: read.limits,
             }));
         }
-        let room = self
-            .cfg
-            .audit_log
-            .parent()
-            .and_then(|folder| free(folder).ok());
+        // The image is written in one of them and copied into the other, and each may be a link to another disk.
+        let roots = [copies(self.cfg), cases(self.cfg).root().into()];
+        let room = roots.iter().map(|root| free_at(root).unwrap_or(0)).min();
         let (needs, free) = (range.needs() + SPARE, room.unwrap_or(0));
         let mut shown = Map::new();
         shown.extend([
@@ -697,6 +695,22 @@ pub(crate) mod tests {
         }
     }
 
+    /// The operator put the copies on another disk, and that one is full.
+    #[test]
+    fn the_room_is_measured_where_the_image_will_lie() {
+        let stage = stage("never", no_log);
+        assert_eq!(stage.ask("acquire", stage.words()).unwrap()["enough"], true);
+        // What the system makes of itself has no room for files.
+        let mut full = ["/proc", "/dev"].map(Path::new).into_iter();
+        let full = full.find(|path| path.is_dir()).unwrap();
+        std::os::unix::fs::symlink(full, copies(&stage.cfg)).unwrap();
+        let shown = stage.ask("acquire", stage.words()).unwrap();
+        assert_eq!(
+            (&shown["free"], &shown["enough"]),
+            (&json!(0), &json!(false))
+        );
+    }
+
     fn nobody_waits(asked: &Reading, _: &Path) {
         asked.gone.store(true, Ordering::Relaxed);
     }
@@ -715,10 +729,8 @@ pub(crate) mod tests {
                 (&json!(outcome), &json!(null))
             );
             let limits = told["limits"].as_str().unwrap();
-            assert!(
-                limits.contains(why) && limits.contains("Nothing was taken"),
-                "{limits}"
-            );
+            let says = limits.contains(why) && limits.contains("Nothing was taken");
+            assert!(says, "{limits}");
             let runs = stage.ask("case", json!({ "case": stage.case, "view": "runs" }));
             let runs = runs.unwrap()["shown"].as_array().unwrap().clone();
             assert_eq!((runs.len(), &runs[0]["outcome"]), (1, &json!(outcome)));
@@ -779,16 +791,11 @@ pub(crate) mod tests {
                 }
             }));
             let told = started(&stage).unwrap();
-            assert_eq!(
-                (&told["outcome"], &told["id"]),
-                (&json!(outcome), &json!(null)),
-                "{told}"
-            );
+            let ends = (&told["outcome"], &told["id"]);
+            assert_eq!(ends, (&json!(outcome), &json!(null)), "{told}");
             let limits = told["limits"].as_str().unwrap();
-            assert!(
-                limits.contains(why) && !limits.contains("did not find"),
-                "{limits}"
-            );
+            let says = limits.contains(why) && !limits.contains("did not find");
+            assert!(says, "{limits}");
         }
     }
 

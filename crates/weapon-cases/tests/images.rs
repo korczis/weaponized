@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use weapon_cases::acquisition::{self, Acquisition, Given, Kind, Segment, FORM};
 use weapon_cases::image::Agrees;
-use weapon_cases::intake::{Aside, Folder, Found, Raw, Taken, MOST_TAKEN};
+use weapon_cases::intake::{sweep, Aside, Folder, Found, Raw, Taken, MOST_TAKEN};
 use weapon_cases::store::MOST_BYTES;
 use weapon_cases::{Act, Case, Cases, Handling, Outcome, Run};
 
@@ -241,19 +241,45 @@ fn a_run_is_entered_when_the_case_holds_what_it_made() {
     assert_eq!(taken.record.run.as_deref(), Some("x1"));
     let kept = place.cases.bytes(&now, &taken.id).unwrap();
     assert!(String::from_utf8(kept).unwrap().contains("\"run\": \"x1\""));
-    // The last thing that needs room is the record, and when it is not written there is no run either.
-    let objects = place.objects();
-    let full = |segments| {
-        std::fs::rename(&objects, objects.with_extension("gone")).unwrap();
-        with_a_run(segments)
+}
+
+/// The record comes last, and something lies where it belongs. Then the case holds neither the image nor its run.
+#[test]
+fn a_record_that_cannot_be_written_leaves_nothing_in_the_case() {
+    let take = |place: &Place| {
+        let files = [place.put("image.E01", &[1; 3000])];
+        let (from, stop) = (("the client", None), || false);
+        place
+            .cases
+            .take(&place.case, &files, from, with_a_run, "test", &stop)
     };
-    let files = [place.put("second.E01", &[2; 3000])];
-    let from = ("the client", None);
-    let told = place
-        .cases
-        .take(&place.case, &files, from, full, "test", &|| false);
-    assert!(told.err().unwrap().contains("the record was not written"));
-    assert_eq!(place.now().runs.len(), 1);
+    // It is the same record in every new case.
+    let sha256 = take(&place("record")).unwrap().sha256;
+    let place = place("no-record");
+    std::fs::create_dir_all(place.objects().join(&sha256).join("full")).unwrap();
+    let told = take(&place).err().unwrap();
+    assert!(told.contains("the record was not written"), "{told}");
+    let now = place.now();
+    assert_eq!((now.artifacts.len(), now.runs.len()), (0, 0));
+    assert_eq!(names(&place.objects()), [sha256.as_str()]);
+    std::fs::remove_dir_all(place.objects().join(&sha256)).unwrap();
+    assert_eq!(take(&place).unwrap().id, "a2");
+}
+
+#[test]
+fn a_folder_behind_a_link_is_swept_and_held_as_any_other() {
+    let place = place("linked");
+    let (far, root) = (place.dir.join("far"), place.dir.join("copies"));
+    symlink(&far, &root).unwrap();
+    assert!(Aside::new(&root).is_err(), "the link leads nowhere");
+    std::fs::create_dir(&far).unwrap();
+    let left = far.join(".take-0123456789abcdef");
+    std::fs::create_dir(&left).unwrap();
+    let used = Aside::new(&root).unwrap();
+    assert!(!left.exists() && used.path().starts_with(far.canonicalize().unwrap()));
+    std::fs::create_dir(&left).unwrap();
+    sweep(&root);
+    assert!(!left.exists() && used.path().is_dir());
 }
 
 #[test]

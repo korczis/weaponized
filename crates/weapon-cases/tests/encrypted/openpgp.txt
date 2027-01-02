@@ -163,3 +163,65 @@ gpg: encrypted with 1 passphrase
 [GNUPG:] DECRYPTION_OKAY
 [GNUPG:] GOODMDC
 [GNUPG:] END_DECRYPTION
+== two-keys 0
+gpg: AES256.CFB encrypted session key
+[GNUPG:] NEED_PASSPHRASE_SYM 9 3 8
+gpg: decryption of the symmetrically encrypted session key failed: Checksum error
+[GNUPG:] ERROR symkey_decrypt.maybe_error 11_BAD_PASSPHRASE
+gpg: AES256.CFB encrypted session key
+[GNUPG:] NEED_PASSPHRASE_SYM 9 3 8
+gpg: encrypted with 2 passphrases
+[GNUPG:] BEGIN_DECRYPTION
+[GNUPG:] DECRYPTION_INFO 2 9 0 0
+[GNUPG:] PLAINTEXT 62 0 x
+[GNUPG:] PLAINTEXT_LENGTH 16
+[GNUPG:] DECRYPTION_OKAY
+[GNUPG:] GOODMDC
+[GNUPG:] END_DECRYPTION
+== two-messages 2
+gpg: AES256.CFB encrypted data
+[GNUPG:] NEED_PASSPHRASE_SYM 9 3 8
+gpg: encrypted with 1 passphrase
+[GNUPG:] BEGIN_DECRYPTION
+[GNUPG:] DECRYPTION_INFO 2 9 0 0
+[GNUPG:] PLAINTEXT 62 1798894960 tk1
+[GNUPG:] PLAINTEXT_LENGTH 8
+gpg: AES256.CFB encrypted data
+[GNUPG:] NEED_PASSPHRASE_SYM 9 3 8
+gpg: WARNING: multiple plaintexts seen
+[GNUPG:] ERROR decryption.early_plaintext 89
+gpg: encrypted with 1 passphrase
+[GNUPG:] BEGIN_DECRYPTION
+[GNUPG:] DECRYPTION_INFO 2 9 0 0
+[GNUPG:] ERROR symkey_decrypt.maybe_error 11_BAD_PASSPHRASE
+[GNUPG:] DECRYPTION_FAILED
+gpg: decryption failed: Bad session key
+[GNUPG:] END_DECRYPTION
+[GNUPG:] DECRYPTION_OKAY
+[GNUPG:] GOODMDC
+[GNUPG:] END_DECRYPTION
+[GNUPG:] FAILURE gpg-exit 33554433
+== two-messages-other 2
+gpg: AES256.CFB encrypted data
+[GNUPG:] NEED_PASSPHRASE_SYM 9 3 8
+gpg: encrypted with 1 passphrase
+[GNUPG:] BEGIN_DECRYPTION
+[GNUPG:] DECRYPTION_INFO 2 9 0 0
+[GNUPG:] ERROR symkey_decrypt.maybe_error 11_BAD_PASSPHRASE
+[GNUPG:] DECRYPTION_FAILED
+gpg: decryption failed: Bad session key
+[GNUPG:] END_DECRYPTION
+gpg: AES256.CFB encrypted data
+[GNUPG:] NEED_PASSPHRASE_SYM 9 3 8
+gpg: WARNING: multiple plaintexts seen
+[GNUPG:] ERROR decryption.early_plaintext 89
+gpg: encrypted with 2 passphrases
+[GNUPG:] BEGIN_DECRYPTION
+[GNUPG:] DECRYPTION_INFO 2 9 0 0
+gpg: WARNING: multiple plaintexts seen
+[GNUPG:] ERROR proc_pkt.plaintext 89_BAD_DATA
+gpg: handle plaintext failed: Unexpected error
+[GNUPG:] DECRYPTION_FAILED
+gpg: decryption failed: Bad data
+[GNUPG:] END_DECRYPTION
+[GNUPG:] FAILURE gpg-exit 33554433

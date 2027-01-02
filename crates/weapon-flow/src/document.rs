@@ -7,6 +7,7 @@
 use std::ffi::OsString;
 use std::io::{self, Read, Write};
 use std::os::unix::process::CommandExt;
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::Ordering;
@@ -18,6 +19,7 @@ use rustix::process::{kill_process_group, waitid, Pid, Signal, WaitId, WaitIdOpt
 use weapon_arsenal::surroundings::{find, passed};
 use weapon_cases::document::{self, version, Said, Went, UNTOLD};
 use weapon_cases::intake::Raw;
+use weapon_core::audit::Own;
 use weapon_core::document::Reading;
 use weapon_core::providers::Program;
 use weapon_core::Danger;
@@ -154,12 +156,13 @@ fn ran(
             }
             if now >= next {
                 next = now + BEAT;
-                reading.beat.iter().for_each(|beat| beat());
+                // What is shown of it may not decide how it ends: a panic here would leave the program running.
+                let beat = || reading.beat.iter().for_each(|beat| beat());
+                let _ = catch_unwind(AssertUnwindSafe(beat));
             }
         };
         if ended.is_none() {
-            own.ends();
-            end(&mut child, reading.document.writes);
+            end(&mut child, reading.document.writes, &own);
         }
         let mut err = err.join().unwrap_or_default();
         let cut = err.len() as u64 > REASON;
@@ -198,7 +201,7 @@ fn first(from: Option<Box<dyn Read + Send>>, most: u64) -> Vec<u8> {
 
 /// With all it started. It is not reaped yet, so its number is still its own. One that writes files is asked first,
 /// so that it can close them.
-fn end(child: &mut Child, asks: bool) {
+fn end(child: &mut Child, asks: bool, audited: &Own) {
     let over = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | WaitIdOptions::NOHANG;
     let own = Pid::from_child(child);
     let runs = || !matches!(waitid(WaitId::Pid(own), over), Ok(Some(_)));
@@ -210,6 +213,8 @@ fn end(child: &mut Child, asks: bool) {
         }
     }
     let _ = kill_process_group(own, Signal::KILL);
+    // Until now somebody who ends weapon at once finds it in the list and ends it too.
+    audited.ends();
     let _ = child.wait();
 }
 
@@ -253,13 +258,17 @@ mod tests {
     }
 
     fn read_from(dir: &Path, gone: bool, longest: Duration) -> Said {
+        read_with(dir, gone, longest, None)
+    }
+
+    fn read_with(dir: &Path, gone: bool, longest: Duration, beat: Option<&dyn Fn()>) -> Said {
         let path = format!("{}:/bin:/usr/bin", dir.display());
         let vars = [("PATH", path), ("SECRET", "seen".into())];
         let vars = vars.map(|(name, value)| (name.into(), value.into()));
         let reading = Reading {
             document: document::get("pdf").unwrap(),
             args: Some(&document::get("pdf").unwrap().args),
-            beat: None,
+            beat,
             bytes: b"%PDF-one",
             folder: None,
             into: None,
@@ -301,6 +310,23 @@ mod tests {
             assert_eq!((said.err.len() as u64, said.cut), (REASON, cut));
             assert!(said.at.ends_with("/pdftotext"), "{}", said.at);
         }
+    }
+
+    #[test]
+    fn what_shows_the_progress_may_die_and_the_program_is_read_to_its_end() {
+        let dir = stands("beat", "sleep 3; echo all");
+        let beats = std::sync::atomic::AtomicUsize::new(0);
+        let dies = || {
+            beats.fetch_add(1, Ordering::SeqCst);
+            panic!("constructed");
+        };
+        let said = read_with(&dir, false, LONGEST, Some(&dies));
+        assert_eq!(
+            (said.went, &said.out[..]),
+            (Went::Ended(Some(0)), &b"all\n"[..])
+        );
+        assert!(beats.load(Ordering::SeqCst) > 1);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

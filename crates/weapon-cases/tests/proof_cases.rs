@@ -226,6 +226,7 @@ fn an_encrypted_file_is_judged_as_its_model_says() {
         let is = |name: &str| case[name] == true;
         json!(encrypted::judge(encrypted::Seen {
             cut: is("cut"),
+            several: is("several"),
             tells: is("tells"),
             ended: is("ended"),
             opened: is("opened"),

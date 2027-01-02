@@ -560,17 +560,19 @@ fn approving(all: &serde_json::Value) -> String {
 
 /// Run an operation of weapon.
 fn answer(cfg: &Config, name: &str, input: serde_json::Value) -> anyhow::Result<serde_json::Value> {
-    let (audit, caller) = (log(cfg), "cli");
+    let (mut audit, caller) = (log(cfg), "cli");
     // Whoever ends the command ends this process too, but for a program that works on a medium or with a key:
     // that is stopped first, and the case says so.
     let gone = Arc::<AtomicBool>::default();
     #[cfg(unix)]
     if ["acquire", "open_encrypted"].contains(&name) {
-        stop_when_told(&gone);
+        audit = audit.serving();
+        stop_when_told(&gone, &audit);
     }
     let tell = |done: u64, of: u64| {
         let whole = of.max(1);
-        eprintln!("{done} bytes written of at most {of}, about {} %; an image is smaller where it compresses", done.saturating_mul(100) / whole);
+        // A terminal that is gone takes no words, and the program goes on.
+        let _ = writeln!(std::io::stderr(), "{done} bytes written of at most {of}, about {} %; an image is smaller where it compresses", done.saturating_mul(100) / whole);
     };
     // What weapon started for somebody else is no person, though it stands at a command line too.
     let person = std::env::var_os(weapon_core::capability::CHILD).is_none();
@@ -767,6 +769,8 @@ async fn main() -> anyhow::Result<()> {
 
     // MCP speaks JSON-RPC on stdout; keep logs on stderr only.
     tracing_subscriber::fmt()
+        // It would tell of a stderr that is gone on that stderr, and panic.
+        .log_internal_errors(false)
         .with_writer(std::io::stderr)
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_default_env()
@@ -815,18 +819,24 @@ fn stays() -> bool {
     asked.status().is_ok_and(|end| end.code() == Some(3))
 }
 
-/// A signal is taken as the word that nobody waits any more, and so is a terminal that closes. One that cannot be heard
-/// ends weapon as it always does.
+/// A signal is taken as the word that nobody waits any more, and so is a terminal that closes. A second one ends weapon
+/// at once, with the programs it started: one of them may hang where no signal reaches it. One that cannot be heard ends
+/// weapon as it always does.
 #[cfg(unix)]
-fn stop_when_told(gone: &Arc<AtomicBool>) {
+fn stop_when_told(gone: &Arc<AtomicBool>, audit: &Audit) {
     use tokio::signal::unix::{signal, SignalKind};
     let mut kinds = vec![SignalKind::interrupt(), SignalKind::terminate()];
     kinds.extend((!stays()).then(SignalKind::hangup));
-    for mut told in kinds.into_iter().filter_map(|kind| signal(kind).ok()) {
-        let gone = gone.clone();
+    let heard = |kind| signal(kind).ok().map(|told| (kind, told));
+    for (kind, mut told) in kinds.into_iter().filter_map(heard) {
+        let (gone, audit) = (gone.clone(), audit.clone());
         tokio::spawn(async move {
             told.recv().await;
-            gone.store(true, Ordering::SeqCst);
+            while !gone.swap(true, Ordering::SeqCst) {
+                told.recv().await;
+            }
+            audit.kill();
+            std::process::exit(128 + kind.as_raw_value());
         });
     }
 }

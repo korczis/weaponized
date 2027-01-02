@@ -77,15 +77,16 @@ impl Tried {
         }
     }
 
-    fn seen(seen: Seen, said: &Said, code: Option<i32>) -> Self {
-        let tried = Self::not(judge(seen), said.version.clone(), code);
-        match seen.cut {
-            true => Self {
-                limits: CUT.into(),
-                ..tried
-            },
-            false => tried,
+    fn seen(seen: Seen, said: &Said, code: Option<i32>, own: &Own) -> Self {
+        let state = judge(seen);
+        let mut tried = Self::not(state, said.version.clone(), code);
+        if seen.cut {
+            tried.limits = CUT.into();
         }
+        if state != State::Opened {
+            tried.limits += &own.told(said, code);
+        }
+        tried
     }
 
     fn unanswered(document: &Document, said: &Said) -> Self {
@@ -98,6 +99,32 @@ impl Tried {
             code: None,
             file: None,
         }
+    }
+}
+
+/// What belongs to one try and is told to nobody.
+struct Own<'a> {
+    program: &'a str,
+    key: &'a str,
+    folder: &'a Path,
+}
+
+impl Own<'_> {
+    /// How the program ended, and the first line for people that it said. It is told and never judged: it may hold a
+    /// name that the sender of a message chose.
+    fn told(&self, said: &Said, code: Option<i32>) -> String {
+        let mut lines = said.err.lines().filter(|l| !l.starts_with("[GNUPG:] "));
+        let first = lines.find(|l| !l.trim().is_empty()).unwrap_or_default();
+        let first = first.replace(&*self.folder.to_string_lossy(), ".");
+        let words = crate::catalogue::short(&first, 200);
+        // Neither `gpg` nor `qpdf` is known to print a key. If one does, nothing of the line is told.
+        let words = match (words.is_empty(), first.contains(self.key)) {
+            (true, _) => "said nothing".into(),
+            (_, true) => "said something that holds the key, so it is not told".into(),
+            _ => format!("said: {words}"),
+        };
+        let code = code.map_or("by a signal".into(), |code| format!("with code {code}"));
+        format!(" `{}` ended {code} and {words}", self.program)
     }
 }
 
@@ -195,6 +222,12 @@ impl Desk<'_> {
             folder: Some(aside),
             into,
         };
+        let shown = String::from_utf8_lossy(key);
+        let own = Own {
+            program: &document.program,
+            key: &shown,
+            folder: aside,
+        };
         let pdf = document.id == "pdf_open";
         if pdf {
             // It ends the same way for a wrong key and for a damaged file, unless it is asked for the key alone.
@@ -205,7 +238,11 @@ impl Desk<'_> {
             }
             if code != Some(3) {
                 let seen = encrypted::pdf(code, said.err.is_empty(), None);
-                return Ok(Tried::seen(seen, &said, code));
+                let mut tried = Tried::seen(seen, &said, code, &own);
+                if code == Some(0) {
+                    tried.limits += " Some PDF open without a password and have one for their owner alone. Whether this one does was not asked.";
+                }
+                return Ok(tried);
             }
         }
         let raw = Raw::new(&folder.join(&name), "").map_err(because("the content"))?;
@@ -219,7 +256,7 @@ impl Desk<'_> {
             true => encrypted::pdf(Some(3), true, code),
             false => encrypted::openpgp(&said.err, code, said.cut),
         };
-        let mut tried = Tried::seen(seen, &said, code);
+        let mut tried = Tried::seen(seen, &said, code, &own);
         if tried.outcome == Outcome::Found {
             let whole = raw.into_inner().map_err(because("the content"));
             let (sha256, bytes) =
