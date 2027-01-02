@@ -12,6 +12,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
+use weapon_arsenal::Door;
 use weapon_core::audit::{Audit, GO};
 use weapon_core::transport::Transport;
 use weapon_core::Config;
@@ -660,6 +661,7 @@ impl Desk {
             label: None,
             config: fingerprint(&cfg),
             waits: false,
+            door: Door::Hand,
         };
         let mut command = self.command(seconds);
         command.args(["--kept", &json!(keeping).to_string()]);
@@ -1498,6 +1500,7 @@ fn a_keeper_with_another_configuration_refuses() {
         label: None,
         config: "another".into(),
         waits: false,
+        door: Door::Hand,
     };
     command.args(["--kept", &json!(keeping).to_string()]);
     let why = weapon_flow::ask(command, &desk.audit()).unwrap_err();
@@ -1816,9 +1819,7 @@ fn a_guard_whose_output_nobody_takes_stops_the_program() {
     drop(guard.process.stdout.take());
     assert_eq!(guard.word(), "killed");
     let end = guard.word();
-    // The signal of the broken pipe and the failed write say the same, and either can be first.
-    let why = ["nobody reads it", "the signal PIPE"];
-    assert!(why.iter().any(|why| end.contains(why)), "{end}");
+    assert!(end.contains("nobody reads it"), "{end}");
     guard.process.wait().unwrap();
 }
 
