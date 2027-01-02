@@ -555,14 +555,14 @@ def questions : List Question := [
       let unverified := Taking.taken (Taking.judge seen) false
       return json% { "end": $(told), "taken": $(verified), "taken_unverified": $(unverified) } },
   { name := "opening"
-    cases := [true, false].flatMap fun tells => [true, false].flatMap fun ended => [true, false].flatMap fun opened =>
+    cases := [false, true].flatMap fun cut => [true, false].flatMap fun tells => [true, false].flatMap fun ended => [true, false].flatMap fun opened =>
       [true, false].flatMap fun intact => [true, false].flatMap fun changed => [true, false].flatMap fun wrong =>
         [true, false].flatMap fun isPublic => [true, false].map fun plain =>
-          json% { "tells": $(tells), "ended": $(ended), "opened": $(opened), "intact": $(intact),
+          json% { "cut": $(cut), "tells": $(tells), "ended": $(ended), "opened": $(opened), "intact": $(intact),
             "changed": $(changed), "wrong": $(wrong), "public": $(isPublic), "plain": $(plain) }
     answer := fun case => do
       let seen : Opening.Seen := {
-        tells := ← field Bool case "tells", ended := ← field Bool case "ended", opened := ← field Bool case "opened",
+        cut := ← field Bool case "cut", tells := ← field Bool case "tells", ended := ← field Bool case "ended", opened := ← field Bool case "opened",
         intact := ← field Bool case "intact", changed := ← field Bool case "changed", wrong := ← field Bool case "wrong",
         isPublic := ← field Bool case "public", plain := ← field Bool case "plain" }
       return toJson (match Opening.judge seen with

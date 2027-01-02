@@ -1250,7 +1250,7 @@ decrypt_about = { en = "For an OpenPGP message with a passphrase and for a PDF w
 acquire = { en = "See how an image of a medium would be taken", cs = "Zjistit, jak by se pořídil obraz média" }
 acquire_about = { en = "The plan is shown and nothing is read but the size of the medium. A person starts it at the command line.", cs = "Ukáže se plán a z média se zjistí jen jeho velikost. Spustí to člověk z příkazové řádky." }
 planned = { en = "What would be read", cs = "Co by se četlo" }
-planned_start = { en = "To start it, type this on the computer that has the medium:", cs = "Spustíte to tímto příkazem na počítači, ke kterému je médium připojené:" }
+planned_start = { en = "A person types this on the computer that has the medium. It shows this plan with its hash, and the same command with --start and that hash takes the image:", cs = "Tento příkaz napíše člověk na počítači, ke kterému je médium připojené. Ukáže mu tento plán i s otiskem, a stejný příkaz s --start a tímto otiskem obraz pořídí:" }
 planned_room = { en = "Needs {needs} B of room, {free} B are free.", cs = "Potřebuje {needs} B místa, volných je {free} B." }
 planned_limit = { en = "It is stopped after {n} s at the latest.", cs = "Nejpozději po {n} s se zastaví." }
 artifacts_none = { en = "Nothing was handed over yet.", cs = "Zatím nikdo nic nepředal." }
@@ -1708,7 +1708,7 @@ acquire_consistency = { en = "Whether the source changes meanwhile. Needed for a
 acquire_offset = { en = "The first byte, a multiple of 512. Without it, the beginning", cs = "První bajt, násobek 512. Bez něj od začátku" }
 acquire_bytes = { en = "How many bytes, a multiple of 512. Without it, all that follows", cs = "Kolik bajtů, násobek 512. Bez něj všechno, co následuje" }
 acquire_start = { en = "Only a person at the command line starts it. Here you get the plan", cs = "Spustit to může jen člověk z příkazové řádky. Tady dostanete plán" }
-acquire_plan = { en = "With `start`: the `plan` that was shown. Anything that changed since is refused", cs = "Se `start`: `plan`, který se ukázal. Cokoli se od té doby změnilo, weapon odmítne" }
+acquire_plan = { en = "With `start`: the `plan` that the command line showed. Anything that changed since is refused", cs = "Se `start`: `plan`, který ukázala příkazová řádka. Cokoli se od té doby změnilo, weapon odmítne" }
 export_case_by = { en = "Who exports. The name is a claim; whoever shows a token of their own is noted beside it", cs = "Kdo exportuje. Jméno je jen tvrzení; kdo se prokáže vlastním tokenem, zapíše se vedle něj" }
 export_case_why = { en = "The reason, such as who asked for it", cs = "Důvod, třeba kdo o export požádal" }
 leave_out = { en = "Artifacts that are named and not contained", cs = "Podklady, které export uvede, ale neobsahuje" }

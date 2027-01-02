@@ -152,3 +152,14 @@ gpg: encrypted with 1 passphrase
 gpg: decryption failed: Bad session key
 [GNUPG:] END_DECRYPTION
 [GNUPG:] FAILURE gpg-exit 33554433
+== named 0
+gpg: AES256.CFB encrypted data
+[GNUPG:] NEED_PASSPHRASE_SYM 9 3 8
+gpg: encrypted with 1 passphrase
+[GNUPG:] BEGIN_DECRYPTION
+[GNUPG:] DECRYPTION_INFO 2 9 0 0
+[GNUPG:] PLAINTEXT 62 1798880356 x_BAD_PASSPHRASE
+[GNUPG:] PLAINTEXT_LENGTH 17
+[GNUPG:] DECRYPTION_OKAY
+[GNUPG:] GOODMDC
+[GNUPG:] END_DECRYPTION

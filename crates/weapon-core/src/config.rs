@@ -642,14 +642,19 @@ pub struct Key {
 }
 
 /// The entry with this name, or which names there are.
-fn named<'a, T>(all: &'a [T], of: fn(&T) -> &str, what: &str, name: &str) -> Result<&'a T, String> {
+fn named<'a, T>(
+    all: &'a [T],
+    of: fn(&T) -> &str,
+    (what, missed): (&str, &str),
+    name: &str,
+) -> Result<&'a T, String> {
     all.iter().find(|one| of(one) == name).ok_or_else(|| {
         let known: Vec<_> = all.iter().map(of).collect();
         match known.is_empty() {
             true => {
                 format!("the configuration names no {what}; the operator writes one as [[{what}]]")
             }
-            false => format!("no {what} `{name}`; there are {}", known.join(", ")),
+            false => format!("no {what} {missed}; there are {}", known.join(", ")),
         }
     })
 }
@@ -700,6 +705,8 @@ pub struct Config {
     /// The folder whose files `take_over` may copy into a case, such as images of disks. Empty: none. It may not
     /// lie in a tree that weapon examines.
     pub intake: PathBuf,
+    /// The most bytes that `open_encrypted` keeps of one content. A small file can hold one that fills any disk.
+    pub most_opened: u64,
     /// The media of which `acquire` may take an image. None unless they are named here.
     #[serde(rename = "medium", skip_serializing_if = "Vec::is_empty")]
     pub media: Vec<Medium>,
@@ -763,6 +770,7 @@ impl Default for Config {
             intake: PathBuf::new(),
             media: Vec::new(),
             keys: Vec::new(),
+            most_opened: 4 << 30,
             keep_jobs_days: None,
             rhai_dir: PathBuf::from(".weapon/scripts"),
             plugins_dir: PathBuf::new(),
@@ -1134,11 +1142,13 @@ impl Config {
     }
 
     pub(crate) fn medium(&self, name: &str) -> Result<&Medium, String> {
-        named(&self.media, |m| &m.name, "medium", name)
+        let missed = format!("`{name}`");
+        named(&self.media, |m| &m.name, ("medium", &missed), name)
     }
 
+    /// What was asked for is not repeated. Somebody may have written the key itself where its name belongs.
     pub(crate) fn key(&self, name: &str) -> Result<&Key, String> {
-        named(&self.keys, |k| &k.name, "key", name)
+        named(&self.keys, |k| &k.name, ("key", "with that name"), name)
     }
 
     /// Whether the media and the keys can be told apart, and whether a key stays with weapon.
@@ -1173,8 +1183,11 @@ impl Config {
                     "needs a `name` of its own, of letters, digits and . _ @ -",
                 );
             }
-            // Every program gets these.
-            let common = ["PATH", "LANG", "TMPDIR"].contains(&one.env.as_str())
+            // One program or another gets these, or finds them in its surroundings.
+            let common = ["PATH", "TZ", "XDG_CONFIG_HOME", crate::capability::CHILD]
+                .iter()
+                .chain(&weapon_verify::PASSED)
+                .any(|name| *name == one.env)
                 || one.env.starts_with("LC_");
             let odd = one.env.is_empty() || one.env.contains(['=', '\0']);
             if odd || common || !used.insert(&one.env) {
@@ -1394,7 +1407,10 @@ mod tests {
         let cfg = fit(&all).unwrap();
         assert_eq!(cfg.medium("one").unwrap().path, Path::new("/dev/one"));
         assert_eq!(cfg.key("b").unwrap().env, "B_KEY");
-        assert_eq!(cfg.key("c").unwrap_err(), "no key `c`; there are a, b");
+        assert_eq!(
+            cfg.key("c").unwrap_err(),
+            "no key with that name; there are a, b"
+        );
         assert!(cfg.secrets().contains(&"A_KEY".into()));
         let none = Config::default().medium("one").unwrap_err();
         assert!(none.contains("names no medium") && none.contains("[[medium]]"));
@@ -1417,6 +1433,11 @@ mod tests {
             (key("a", "K=L"), "no other use"),
             (key("a", "PATH"), "no other use"),
             (key("a", "LC_ALL"), "no other use"),
+            (key("a", "HOME"), "no other use"),
+            (key("a", "USER"), "no other use"),
+            (key("a", "SSH_AUTH_SOCK"), "no other use"),
+            (key("a", "TZ"), "no other use"),
+            (key("a", "WEAPON_CHILD"), "no other use"),
             (key("a", "WEAPON_TOKEN"), "no other use"),
             (
                 [server.to_string(), key("a", "TZ")].concat(),

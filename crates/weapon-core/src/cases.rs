@@ -422,9 +422,11 @@ impl Desk<'_> {
     pub(crate) fn shelf(&self) -> Result<Cases, String> {
         // The folder lies beside the log, so what is judged of the log holds for it.
         self.cfg.log_stays()?;
-        // A weapon that was killed may have left a part of a decrypted file there.
+        // A weapon that was killed may have left a part of a decrypted file there, or of an image.
+        let shelf = cases(self.cfg);
         weapon_cases::intake::sweep(&crate::images::copies(self.cfg));
-        Ok(cases(self.cfg))
+        weapon_cases::intake::sweep(shelf.root());
+        Ok(shelf)
     }
 
     /// Change a case. The log says so before it happens, and nothing happens when it cannot.

@@ -119,7 +119,7 @@ pub fn get(id: &str) -> Option<&'static Document> {
 }
 
 /// How the program went. What it answered is judged by [`Document::read`].
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub enum Went {
     /// With its exit code, or none when a signal ended it.
     Ended(Option<i32>),
@@ -130,17 +130,25 @@ pub enum Went {
     /// What it wrote could not be kept.
     NotKept(String),
     /// Nobody waited for the answer any more.
+    #[default]
     Left,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Said {
+    /// Where the program lies. No caller learns it but a person at the command line.
+    pub at: String,
     pub version: String,
     pub went: Went,
     pub out: Vec<u8>,
     /// The first of what it said on stderr. It may quote the document, so nobody is told it.
     pub err: String,
+    /// It said more on stderr than stands in `err`.
+    pub cut: bool,
 }
+
+/// Why nothing is judged by words that are not all there.
+pub const CUT: &str = "The program told more than weapon reads of it, so what it told may not be all that matters. Nothing was judged by it, and nothing was kept.";
 
 fn starts(bytes: &[u8], hex: &str) -> bool {
     let first = bytes.iter().map(|b| format!("{b:02x}"));
@@ -213,6 +221,9 @@ impl Document {
         let program = &self.program;
         if let Went::Ended(Some(code)) = said.went {
             match self.gives {
+                Gives::Image | Gives::Recording if said.cut => {
+                    return self.nothing(Outcome::Unreadable, CUT.into());
+                }
                 Gives::Image => return self.image(said, code, beside),
                 Gives::Recording => return self.recording(said, code, beside),
                 _ => {}
@@ -415,6 +426,7 @@ mod tests {
             went,
             out: out.into(),
             err: "Error: Failed loading language 'ces'".into(),
+            ..Said::default()
         }
     }
 
@@ -526,6 +538,15 @@ mod tests {
             get(id).unwrap().read(&said, &Beside::default())
         };
         let damaged = include_str!("../tests/images/damaged.txt");
+        for id in ["image", "recording"] {
+            let cut = Said {
+                cut: true,
+                ..said(Went::Ended(Some(0)), damaged)
+            };
+            let read = get(id).unwrap().read(&cut, &Beside::default());
+            assert_eq!(read.outcome, Outcome::Unreadable);
+            assert!(read.limits == CUT && read.parts.is_empty());
+        }
         let read = told("image", 1, damaged, "");
         assert_eq!((read.outcome, read.parts.len()), (Outcome::Partial, 2));
         assert_eq!(

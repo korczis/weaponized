@@ -7,10 +7,10 @@
 use std::path::Path;
 use std::sync::Mutex;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 use serde_json::{json, Value};
-use weapon_cases::document::{self, Beside, Document, Said, Went};
-use weapon_cases::encrypted::{self, judge, State};
+use weapon_cases::document::{self, Beside, Document, Said, Went, CUT};
+use weapon_cases::encrypted::{self, judge, Seen, State};
 use weapon_cases::intake::{because, Aside, Raw};
 use weapon_cases::{store, Act, Case, Cases, Handling, Outcome, Run};
 
@@ -24,11 +24,18 @@ use crate::operations::{hashed, object, text, Desk};
 pub(crate) struct Open {
     case: String,
     artifact: String,
+    #[serde(serialize_with = "unsaid")]
     key: String,
     #[serde(serialize_with = "hashed")]
     by: String,
     #[serde(serialize_with = "hashed")]
     right: String,
+}
+
+/// Somebody may write the key itself where its name belongs, and even the hash of a passphrase can be guessed. So the
+/// log holds the name only when the configuration knows it.
+fn unsaid<S: Serializer>(_: &str, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_str("not told")
 }
 
 pub(crate) fn form() -> Value {
@@ -70,6 +77,17 @@ impl Tried {
         }
     }
 
+    fn seen(seen: Seen, said: &Said, code: Option<i32>) -> Self {
+        let tried = Self::not(judge(seen), said.version.clone(), code);
+        match seen.cut {
+            true => Self {
+                limits: CUT.into(),
+                ..tried
+            },
+            false => tried,
+        }
+    }
+
     fn unanswered(document: &Document, said: &Said) -> Self {
         let read = document.read(said, &Beside::default());
         Self {
@@ -95,7 +113,8 @@ impl Desk<'_> {
             }
         }
         let key = self.cfg.key(&asked.key)?;
-        self.change("open_encrypted", &asked, |shelf| {
+        let known = with(json!(asked), "key", key.name.as_str());
+        self.change("open_encrypted", &known, |shelf| {
             let case = shelf.read(&asked.case)?;
             let from = case.artifact(&asked.artifact)?;
             let began = store::now();
@@ -116,9 +135,9 @@ impl Desk<'_> {
                     self.tried(shelf, &case, id, document, to, key.key.reveal().as_bytes())?
                 }
             };
-            // Only what was opened to its end gets a name. All else goes with `out`.
+            // Only what was opened to its end gets a name, once the case knows of it. All else goes with `out`.
             let called = format!("{}-{}-{}", case.id, from.id, chrono::Utc::now().timestamp_micros());
-            let folder = tried.file.is_some().then(|| out.named(&called)).transpose()?;
+            let folder = tried.file.is_some().then(|| out.place(&called));
             let mut inputs = vec![from.id.clone()];
             inputs.extend((*id != from.id).then(|| id.clone()));
             let run = Run {
@@ -148,15 +167,13 @@ impl Desk<'_> {
                 of: None,
                 keep_days: None,
             };
-            let entered = shelf.ran(&case.id, run, self.by()).and_then(|run| {
+            shelf.ran(&case.id, run, self.by()).and_then(|run| {
                 let told = with(told, "run", run);
-                match &folder {
+                match folder {
                     None => Ok(told),
-                    Some(_) => shelf.handle(&case.id, new, self.by()).map(|id| with(told, "id", id)),
+                    Some(_) => self.hand_out(shelf, &case.id, new, out, &called).map(|id| with(told, "id", id)),
                 }
-            });
-            // Content that no case knows of does not stay.
-            entered.inspect_err(|_| drop(folder.as_ref().map(std::fs::remove_dir_all)))
+            })
         })
     }
 
@@ -187,12 +204,12 @@ impl Desk<'_> {
                 return Ok(Tried::unanswered(document, &said));
             }
             if code != Some(3) {
-                let state = judge(encrypted::pdf(code, said.err.is_empty(), None));
-                return Ok(Tried::not(state, said.version, code));
+                let seen = encrypted::pdf(code, said.err.is_empty(), None);
+                return Ok(Tried::seen(seen, &said, code));
             }
         }
         let raw = Raw::new(&folder.join(&name), "").map_err(because("the content"))?;
-        let raw = Mutex::new(raw);
+        let raw = Mutex::new(raw.at_most(self.cfg.most_opened));
         let (said, code) =
             self.asks(document, place(Some(&raw)), Some(&document.args), key, None)?;
         if !matches!(said.went, Went::Ended(_)) {
@@ -200,11 +217,10 @@ impl Desk<'_> {
         }
         let seen = match pdf {
             true => encrypted::pdf(Some(3), true, code),
-            false => encrypted::openpgp(&said.err, code),
+            false => encrypted::openpgp(&said.err, code, said.cut),
         };
-        let state = judge(seen);
-        let mut tried = Tried::not(state, said.version, code);
-        if state == State::Opened {
+        let mut tried = Tried::seen(seen, &said, code);
+        if tried.outcome == Outcome::Found {
             let whole = raw.into_inner().map_err(because("the content"));
             let (sha256, bytes) =
                 whole.and_then(|raw| raw.end().map_err(because("the content")))?;
@@ -290,6 +306,19 @@ mod tests {
         }
     }
 
+    /// A weapon that is killed leaves the content under no name until the case knows of it. When it gets none, the case
+    /// says so.
+    #[test]
+    fn no_content_has_a_name_before_the_case_knows_of_it() {
+        let stage = given("pdf_open", no_place);
+        open(&stage, "by", "b").unwrap_err();
+        let case = json!({ "case": stage.case, "view": "custody" });
+        let shown = stage.ask("case", case).unwrap();
+        let all = shown["shown"].as_array().unwrap().iter();
+        let what: Vec<_> = all.map(|s| s["what"].as_str().unwrap()).collect();
+        assert_eq!(what[what.len() - 2..], ["copied", "copy_disposed"]);
+    }
+
     #[test]
     fn a_file_that_was_taken_over_is_opened_by_its_record_and_an_image_in_parts_is_not() {
         let stage = given("never", no_log);
@@ -316,16 +345,17 @@ mod tests {
     #[test]
     fn what_a_killed_weapon_left_goes_when_the_cases_are_next_opened() {
         let stage = given("never", no_log);
-        let mut ended = std::process::Command::new("true").spawn().unwrap();
-        ended.wait().unwrap();
-        let left = |pid: u32| copies(&stage.cfg).join(format!(".{pid}-take0"));
-        let (dead, alive) = (left(ended.id()), left(std::process::id()));
-        for folder in [&dead, &alive] {
-            std::fs::create_dir_all(folder).unwrap();
+        let used = Aside::new(&copies(&stage.cfg)).unwrap();
+        std::fs::write(used.path().join("content"), "a part").unwrap();
+        let roots = [copies(&stage.cfg), stage.dir.join("audit.jsonl.cases")];
+        let left = roots.map(|root| root.join(".take-0123456789abcdef"));
+        for folder in &left {
+            std::fs::create_dir(folder).unwrap();
             std::fs::write(folder.join("content"), "a part").unwrap();
         }
         stage.ask("cases", json!({})).unwrap();
-        assert!(!dead.exists() && alive.join("content").exists());
+        assert!(!left.iter().any(|folder| folder.exists()));
+        assert!(used.path().join("content").exists());
     }
 
     #[test]
@@ -334,11 +364,12 @@ mod tests {
         for (field, value, why) in [
             ("case", "c-0-0", "no such case"),
             ("artifact", "a9", "a9"),
-            ("key", "other", "k"),
+            ("key", "a secret", "no key with that name; there are k"),
             ("right", " ", "`right` is empty"),
         ] {
             let refused = open(&stage, field, value).unwrap_err();
             assert!(refused.contains(why), "{field}: {refused}");
+            assert!(!refused.contains("a secret"));
         }
         assert_eq!(open(&stage, "by", "b").unwrap()["state"], "opened");
         let lookups = std::mem::take(&mut stage.cfg.lookups);

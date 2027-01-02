@@ -165,6 +165,7 @@ změně počítá znovu, takže plnit velmi dlouhý seznam po jedné položce tr
 | `modes.introspect` | `true` |
 | `modes.orchestrate` | `true` |
 | `modules_dir` | `"external"` |
+| `most_opened` | `4294967296` |
 | `plugins_dir` | nic |
 | `principal` | nic |
 | `principal.for` | nic |

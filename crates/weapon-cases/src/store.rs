@@ -65,6 +65,11 @@ impl Cases {
         Self(root.into())
     }
 
+    /// The folder that holds the cases, and while one is filled also the hidden copies of its files.
+    pub fn root(&self) -> &Path {
+        &self.0
+    }
+
     pub fn open<'a>(&self, opened: Opened, caller: impl Into<By<'a>>) -> Result<Case, String> {
         for (name, text) in [
             ("title", &opened.title),

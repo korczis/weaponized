@@ -320,6 +320,7 @@ fn answers(asked: &Reading) -> Said {
         went: Went::Ended(Some(0)),
         out: out.into(),
         err: err.into(),
+        ..Said::default()
     }
 }
 

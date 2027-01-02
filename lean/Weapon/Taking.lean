@@ -3,7 +3,8 @@
 
   `judge` and `taken` are the functions of those names in `crates/weapon-cases/src/taking.rs`. `taken` gets there
   whether the verification of the image read as many bytes as were asked for and found the hash that the
-  acquisition told. That the program tells the hash of what it read, and that two contents have two hashes, is
+  acquisition told. How the words of the program were read is tested and not proved: `Seen` is what the code made of
+  them. That the program tells the hash of what it read, and that two contents have two hashes, is
   assumed and proved nowhere here. The theorems say nothing about whose medium it was and whether it changed.
 -/
 import Weapon.Basic

@@ -10,13 +10,13 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use weapon_cases::acquisition::{self, belonging, Acquisition, Given, Segment};
-use weapon_cases::document::{self, Beside, Document, Said, Went};
+use weapon_cases::document::{self, Beside, Document, Said, Went, CUT};
 use weapon_cases::image::{Agrees, Judged};
-use weapon_cases::intake::{free, Aside, Folder, SPARE};
-use weapon_cases::medium::{look, No};
+use weapon_cases::intake::{free, Aside, Folder, Taken, SPARE};
+use weapon_cases::medium::{look, Is, No};
 use weapon_cases::taking::{taken, took, End, Range, Took};
 use weapon_cases::who::Kind;
-use weapon_cases::{journal, store, Case, Cases, Outcome};
+use weapon_cases::{journal, store, Case, Cases, Outcome, Run};
 
 use crate::cases::hashed_too;
 use crate::config;
@@ -62,7 +62,7 @@ pub(crate) fn form() -> Value {
             "bytes": number("How many bytes, a multiple of 512. Without it, all that follows"),
             "start": { "type": "boolean", "default": false, "description":
                 "Without it you get the plan and nothing is read. Only a person at the command line starts it" },
-            "plan": text("With `start`: the `plan` that was shown. Anything that changed since is refused"),
+            "plan": text("With `start`: the `plan` that the command line showed. Anything that changed since is refused"),
         }),
         json!({ "case": "c-1-1", "medium": "evidence-stick", "source": "the client", "by": "an analyst",
             "write_protection": "a hardware write blocker" }),
@@ -79,6 +79,7 @@ struct Plan<'a> {
     version: String,
     shown: Value,
     hash: String,
+    enough: bool,
 }
 
 /// The arguments, with this word for the medium.
@@ -98,16 +99,16 @@ fn written(folder: &Path) -> u64 {
 
 impl Acquire {
     /// All that is not the program's to tell. `read_errors` is, and stands here until it has told.
-    fn given(&self, range: &Range, device: bool) -> Result<Given, String> {
+    fn given(&self, range: &Range, is: Is) -> Result<Given, String> {
         let facts = [
-            ("range", Some(range.told(&self.medium))),
+            ("range", Some(range.told(&self.medium, is))),
             ("read_errors", Some("not read yet".into())),
             ("write_protection", Some(self.write_protection.clone())),
             ("consistency", self.consistency.clone()),
         ];
         let told = |(name, text): (&str, Option<String>)| Some((name.to_string(), text?));
         let given = Given {
-            kind: range.kind(device),
+            kind: range.kind(is),
             by: self.by.clone(),
             facts: facts
                 .into_iter()
@@ -122,17 +123,16 @@ impl Acquire {
     }
 }
 
-/// The end of a start that left no image.
-struct Nothing {
+/// How a run ended, and what there is to say of it.
+struct Ended {
     outcome: Outcome,
     limits: String,
 }
 
 impl Desk<'_> {
     pub(crate) fn acquire(&self, asked: Acquire) -> Result<Value, String> {
-        let person = self.audit.who().is_none_or(|who| who.kind == Kind::Person);
-        if asked.start && !(self.hand.is_some() && person) {
-            let why = "an image is taken only when a person starts it at the command line: `weapon case acquire` with the same words and `--start` with the `plan`";
+        if asked.start && !self.by_hand() {
+            let why = "an image is taken only when a person starts it at the command line, and not a program that weapon started: `weapon case acquire` with the same words shows the `plan`, and `--start` takes it";
             return Err(self.audit.refuse("acquire", self.caller, json!(asked), why));
         }
         self.change("acquire", &asked, |shelf| {
@@ -150,15 +150,22 @@ impl Desk<'_> {
         })
     }
 
-    /// What would be done, or why it cannot be.
-    fn planned(&self, asked: &Acquire, case: &Case) -> Result<Result<Plan<'_>, Nothing>, String> {
+    /// Whether a person asks at the command line.
+    fn by_hand(&self) -> bool {
+        let person = self.audit.who().is_none_or(|who| who.kind == Kind::Person);
+        self.hand.is_some() && person
+    }
+
+    /// What would be done, or why it cannot be. Only who may start it learns the hash that starts it, and where the
+    /// program lies: the hash is made of the path of the medium too, and a path such as `/dev/disk4` is soon guessed.
+    fn planned(&self, asked: &Acquire, case: &Case) -> Result<Result<Plan<'_>, Ended>, String> {
         let medium = self.cfg.medium(&asked.medium)?;
         let document = document::get("acquire").expect("the table of the programs has it");
         let is = match look(&medium.path) {
             Ok(is) => is,
             Err(No::Right) => {
                 let limits = format!("The user that runs weapon may not read the medium `{}`. weapon takes no higher right; give this user the right to read it, and to read only.", medium.name);
-                return Ok(Err(Nothing {
+                return Ok(Err(Ended {
                     outcome: Outcome::Denied,
                     limits,
                 }));
@@ -166,7 +173,7 @@ impl Desk<'_> {
             Err(No::Other(why)) => return Err(format!("the medium `{}`: {why}", medium.name)),
         };
         let range = Range::of(is.bytes, asked.offset, asked.bytes)?;
-        let given = asked.given(&range, is.device)?;
+        let given = asked.given(&range, is.is)?;
         let place = Place {
             case: &case.id,
             artifact: "",
@@ -176,7 +183,7 @@ impl Desk<'_> {
         let (said, _) = self.asks(document, place, None, &[], None)?;
         if !matches!(said.went, Went::Ended(_)) {
             let read = document.read(&said, &Beside::default());
-            return Ok(Err(Nothing {
+            return Ok(Err(Ended {
                 outcome: read.outcome,
                 limits: read.limits,
             }));
@@ -191,7 +198,7 @@ impl Desk<'_> {
         shown.extend([
             ("case".to_string(), json!(case.id)),
             ("medium".into(), json!(medium.name)),
-            ("device".into(), json!(is.device)),
+            ("is".into(), json!(is.is)),
             ("size".into(), json!(range.of)),
             ("offset".into(), json!(range.offset)),
             ("bytes".into(), json!(range.bytes)),
@@ -209,14 +216,21 @@ impl Desk<'_> {
             ("seconds".into(), json!(document.seconds)),
         ]);
         // The place is part of it, and is not told.
-        let hash = journal::hash(json!([shown, medium.path]).to_string().as_bytes());
+        let secret = json!([shown, medium.path, said.at]).to_string();
+        let hash = journal::hash(secret.as_bytes());
+        let limits = match self.by_hand() {
+            true => {
+                shown.extend([("program".to_string(), json!(said.at)), ("plan".into(), json!(hash))]);
+                "Nothing was read from the medium but its size. Start it with the same words and `--start` with the `plan`."
+            }
+            false => "Nothing was read from the medium but its size. A person starts it at the command line: `weapon case acquire` with the same words shows this plan with its hash, and `--start` with that hash takes the image.",
+        };
         shown.extend([
             ("needs".to_string(), json!(needs)),
             ("free".into(), json!(free)),
             ("enough".into(), json!(free >= needs)),
             ("started".into(), json!(false)),
-            ("plan".into(), json!(hash)),
-            ("limits".into(), json!("Nothing was read from the medium but its size. A person starts it at the command line: `weapon case acquire` with the same words and `--start` with the `plan`.")),
+            ("limits".into(), json!(limits)),
         ]);
         Ok(Ok(Plan {
             args: args(document, &range, medium.path.display().to_string()),
@@ -227,6 +241,7 @@ impl Desk<'_> {
             given,
             document,
             hash,
+            enough: free >= needs,
         }))
     }
 
@@ -236,40 +251,26 @@ impl Desk<'_> {
         shelf: &Cases,
         case: &Case,
         asked: &Acquire,
-        no: Nothing,
+        no: Ended,
         began: &str,
     ) -> Result<Value, String> {
         let tool = format!("ewfacquire {}", asked.medium);
         let scope = format!("an image of the medium `{}`", asked.medium);
-        let told = json!({ "case": case.id, "medium": asked.medium, "started": true, "id": null,
-            "outcome": no.outcome, "limits": no.limits });
-        let run = self.run_of(tool, "not started".into(), None, began, scope, no);
-        let run = shelf.ran(&case.id, run, self.by());
-        run.map(|run| with(told, "run", run))
+        let run = run_of((tool, "not started".into(), None), began, scope, &no);
+        self.without(shelf, (&case.id, &asked.medium), run)
     }
 
-    fn run_of(
+    /// Enter a run that left no image, and answer with it.
+    fn without(
         &self,
-        tool: String,
-        version: String,
-        code: Option<i32>,
-        began: &str,
-        scope: String,
-        end: Nothing,
-    ) -> weapon_cases::Run {
-        weapon_cases::Run {
-            id: String::new(),
-            tool,
-            version,
-            inputs: Vec::new(),
-            outcome: end.outcome,
-            code,
-            began: began.into(),
-            ended: store::now(),
-            scope,
-            limits: end.limits,
-            by: None,
-        }
+        shelf: &Cases,
+        (case, medium): (&str, &str),
+        run: Run,
+    ) -> Result<Value, String> {
+        let told = json!({ "case": case, "medium": medium, "started": true, "id": null,
+            "outcome": run.outcome, "limits": run.limits });
+        let run = shelf.ran(case, run, self.by());
+        run.map(|run| with(told, "run", run))
     }
 
     fn started(
@@ -283,7 +284,7 @@ impl Desk<'_> {
         if asked.plan.as_ref() != Some(&plan.hash) {
             return Err("this is not what the plan showed: the medium, the program or what is asked for is another one. Ask for the plan again and read it".into());
         }
-        if plan.shown["enough"] != true {
+        if !plan.enough {
             return Err(format!(
                 "there is too little room: it needs {} bytes, and {} are free",
                 plan.shown["needs"], plan.shown["free"]
@@ -302,86 +303,73 @@ impl Desk<'_> {
             self.hand.iter().for_each(|hand| hand(done, range.bytes));
         };
         let (said, code) = self.asks(plan.document, place(), Some(&plan.args), &[], Some(&beat))?;
-        let image = match heard(&plan, &said, code) {
-            Err(no) => Err(no),
+        let name = plan.medium.name.as_str();
+        let tool = plan
+            .document
+            .told_with(&args(plan.document, &range, name.into()));
+        let run = |end: &Ended| {
+            let program = (tool.clone(), plan.version.clone(), code);
+            run_of(program, began, plan.given.facts["range"].clone(), end)
+        };
+        let no = match heard(&plan, &said, code) {
+            Err(no) => no,
             Ok(took) => {
                 let check = document::get("acquired").expect("the table of the programs has it");
                 let verified = self.read_with(check, place(), &[], &Beside::default())?;
                 match found(&took, &verified, &range) {
-                    true => Ok((took, verified)),
-                    false => Err(Nothing {
-                        outcome: Outcome::Unreadable,
-                        limits: "The program said that it was done, and the verification did not find in the image what was read.".into(),
-                    }),
+                    Err(no) => no,
+                    Ok(()) => {
+                        let end = Ended {
+                            outcome: took.end.outcome(),
+                            limits: match took.end {
+                                End::ReadErrors => format!(
+                                    "{} {}.",
+                                    plan.document.limits,
+                                    took.errors(&plan.document.program)
+                                ),
+                                _ => plan.document.limits.clone(),
+                            },
+                        };
+                        // The case hears of the run when it holds the image, and not before.
+                        match self.taken(shelf, asked, &plan, (folder, began), &took, run(&end)) {
+                            Ok(taken) => {
+                                return self.kept(shelf, &plan, (&taken, began), &took, (end, verified))
+                            }
+                            Err(why) => Ended {
+                                outcome: [Outcome::Cancelled, Outcome::OverLimit][usize::from(self.waited())],
+                                limits: format!("The image was made and verified, and the case could not take it: {why}."),
+                            },
+                        }
+                    }
                 }
             }
         };
-        let end = match &image {
-            Ok((took, _)) => Nothing {
-                outcome: took.end.outcome(),
-                limits: match took.end {
-                    End::ReadErrors => format!("{} {}.", plan.document.limits, took.errors(&plan.document.program)),
-                    _ => plan.document.limits.clone(),
-                },
-            },
-            Err(no) => Nothing {
-                outcome: no.outcome,
-                limits: format!("{} Nothing was taken into the case, and the {} bytes that were written are deleted.", no.limits, written(folder)),
-            },
+        let no = Ended {
+            outcome: no.outcome,
+            limits: format!(
+                "{} Nothing was taken into the case, and the {} bytes that were written are deleted.",
+                no.limits,
+                written(folder)
+            ),
         };
-        let (outcome, limits) = (end.outcome, end.limits.clone());
-        let tool = plan
-            .document
-            .told_with(&args(plan.document, &range, plan.medium.name.clone()));
-        let run = self.run_of(
-            tool,
-            plan.version.clone(),
-            code,
-            began,
-            range.told(&plan.medium.name),
-            end,
-        );
-        let told = json!({ "case": case.id, "medium": plan.medium.name, "started": true, "id": null, "outcome": outcome, "limits": limits });
-        let run = shelf.ran(&case.id, run, self.by())?;
-        let told = with(told, "run", run.clone());
-        match image {
-            Err(_) => Ok(told),
-            Ok((took, verified)) => {
-                let kept = self.kept(
-                    shelf,
-                    case,
-                    asked,
-                    &plan,
-                    (folder, began, &run),
-                    &took,
-                    verified,
-                );
-                kept.map(|more| {
-                    more.into_iter()
-                        .fold(told, |told, (name, value)| with(told, &name, value))
-                })
-            }
-        }
+        self.without(shelf, (&case.id, name), run(&no))
     }
 
-    /// Take the image into the case, with its verification, so that a working copy can be made of it.
-    #[allow(clippy::too_many_arguments)]
-    fn kept(
+    /// Take the image into the case, with the run that made it.
+    fn taken(
         &self,
         shelf: &Cases,
-        case: &Case,
         asked: &Acquire,
         plan: &Plan,
-        (folder, began, run): (&Path, &str, &str),
+        (folder, began): (&Path, &str),
         took: &Took,
-        verified: Answered,
-    ) -> Result<Map<String, Value>, String> {
+        run: Run,
+    ) -> Result<Taken, String> {
         let program = format!("{} {}", plan.document.program, plan.version);
         let mut given = plan.given.clone();
-        given
-            .facts
-            .insert("read_errors".into(), took.errors(&program));
-        let (untold, kind) = (given.untold(), given.kind);
+        let errors = took.errors(&program);
+        given.facts.insert("read_errors".into(), errors);
+        let untold = given.untold();
         let files = Folder::open(folder).and_then(|inside| {
             let of_it =
                 |name: &String| acquisition::segment(name).is_some_and(|(stem, _)| stem == "image");
@@ -396,57 +384,79 @@ impl Desk<'_> {
                 first.and_then(|_| all.collect::<Result<Vec<_>, _>>())
             })
         });
-        let record = |segments: Vec<Segment>| Acquisition {
-            form: acquisition::FORM.into(),
-            given,
-            untold,
-            segments,
-            missing: Vec::new(),
-            vouched_from: store::now(),
-            compared: Agrees::NotGiven,
-            run: Some(run.into()),
+        let record = |segments: Vec<Segment>| {
+            let record = Acquisition {
+                form: acquisition::FORM.into(),
+                given,
+                untold,
+                segments,
+                missing: Vec::new(),
+                vouched_from: store::now(),
+                compared: Agrees::NotGiven,
+                run: None,
+            };
+            (record, Some(run))
         };
         let from = (asked.source.as_str(), Some(began.to_string()));
         let stop = || !self.waited();
-        let taken =
-            files.and_then(|files| shelf.take(&case.id, &files, from, record, self.by(), &stop))?;
-        let ids = taken.record.segments.iter().map(|s| s.artifact.clone());
+        files.and_then(|files| shelf.take(&asked.case, &files, from, record, self.by(), &stop))
+    }
+
+    /// Enter the verification of an image that the case took, so that a working copy can be made of it.
+    fn kept(
+        &self,
+        shelf: &Cases,
+        plan: &Plan,
+        (taken, began): (&Taken, &str),
+        took: &Took,
+        (end, verified): (Ended, Answered),
+    ) -> Result<Value, String> {
+        let case = plan.shown["case"].as_str().unwrap_or_default();
+        let of = &taken.record;
+        let [en, cs] = of.given.kind.admits();
+        let told = json!({ "case": case, "medium": plan.medium.name, "started": true, "id": taken.id,
+            "outcome": end.outcome, "limits": end.limits, "run": of.run, "sha256": taken.sha256,
+            "content_sha256": took.sha256, "kind": of.given.kind, "segments": of.segments, "untold": of.untold,
+            "admits": { "en": en, "cs": cs } });
         let check = document::get("acquired").expect("the table of the programs has it");
-        let [en, cs] = kind.admits();
-        let mut told = Map::new();
-        told.extend([
-            ("id".to_string(), json!(taken.id)),
-            ("sha256".into(), json!(taken.sha256)),
-            ("content_sha256".into(), json!(took.sha256)),
-            ("kind".into(), json!(kind)),
-            ("segments".into(), json!(taken.record.segments)),
-            ("untold".into(), json!(taken.record.untold)),
-            ("admits".into(), json!({ "en": en, "cs": cs })),
-        ]);
-        let end = Nothing {
+        let end = Ended {
             outcome: verified.read.outcome,
             limits: verified.read.limits,
         };
-        let mut checked = self.run_of(
-            check.told(),
-            verified.version,
-            verified.code,
-            began,
-            "image.E01".into(),
-            end,
-        );
+        let program = (check.told(), verified.version, verified.code);
+        let mut checked = run_of(program, began, "image.E01".into(), &end);
+        let ids = of.segments.iter().map(|s| s.artifact.clone());
         checked.inputs = std::iter::once(taken.id.clone()).chain(ids).collect();
         let parts = verified.read.parts;
-        let made = shelf.ran(&case.id, checked, self.by()).and_then(|run| {
-            shelf.read(&case.id).and_then(|now| {
+        let made = shelf.ran(case, checked, self.by()).and_then(|run| {
+            shelf.read(case).and_then(|now| {
                 let from = now.artifact(&taken.id);
-                from.and_then(|from| self.keep(shelf, from, &case.id, &run, &parts))
+                from.and_then(|from| self.keep(shelf, from, case, &run, &parts))
             })
         });
-        made.map(|made| {
-            told.insert("verification".into(), json!(made));
-            told
-        })
+        made.map(|made| with(told, "verification", json!(made)))
+    }
+}
+
+/// A run of a program, with its command line, its version and its exit code.
+fn run_of(
+    (tool, version, code): (String, String, Option<i32>),
+    began: &str,
+    scope: String,
+    end: &Ended,
+) -> Run {
+    Run {
+        id: String::new(),
+        tool,
+        version,
+        inputs: Vec::new(),
+        outcome: end.outcome,
+        code,
+        began: began.into(),
+        ended: store::now(),
+        scope,
+        limits: end.limits.clone(),
+        by: None,
     }
 }
 
@@ -457,12 +467,18 @@ pub(crate) fn with(mut told: Value, name: &str, value: impl Into<Value>) -> Valu
 }
 
 /// What the program said, when it read to the end. Else why there is no image.
-fn heard(plan: &Plan, said: &Said, code: Option<i32>) -> Result<Took, Nothing> {
+fn heard(plan: &Plan, said: &Said, code: Option<i32>) -> Result<Took, Ended> {
     if !matches!(said.went, Went::Ended(_)) {
         let read = plan.document.read(said, &Beside::default());
-        return Err(Nothing {
+        return Err(Ended {
             outcome: read.outcome,
             limits: read.limits,
+        });
+    }
+    if said.cut {
+        return Err(Ended {
+            outcome: Outcome::Unreadable,
+            limits: CUT.into(),
         });
     }
     // It names the place of the medium, which no caller learns.
@@ -477,20 +493,30 @@ fn heard(plan: &Plan, said: &Said, code: Option<i32>) -> Result<Took, Nothing> {
         (_, true) => "The program did not say that it read all.".into(),
         (_, false) => format!("The program could not do it: {}", took.why),
     };
-    Err(Nothing {
+    Err(Ended {
         outcome: took.end.outcome(),
         limits,
     })
 }
 
-/// Whether the verification found in the image what was read.
-fn found(took: &Took, verified: &Answered, range: &Range) -> bool {
-    let first = verified.read.parts.first();
-    let judged = first.and_then(|part| serde_json::from_slice::<Judged>(&part.bytes).ok());
-    taken(
-        took.end,
-        judged.is_some_and(|judged| took.is_in(&judged, range)),
-    )
+/// Whether the verification found in the image what was read. One that did not end says nothing of the image, so it
+/// is told as what it was.
+fn found(took: &Took, verified: &Answered, range: &Range) -> Result<(), Ended> {
+    let Some(judged) = verified.read.parts.first() else {
+        return Err(Ended {
+            outcome: verified.read.outcome,
+            limits: format!(
+                "The image was made and is not verified. {}",
+                verified.read.limits
+            ),
+        });
+    };
+    let judged = serde_json::from_slice::<Judged>(&judged.bytes);
+    let holds = judged.is_ok_and(|judged| took.is_in(&judged, range));
+    taken(took.end, holds).then_some(()).ok_or_else(|| Ended {
+        outcome: Outcome::Unreadable,
+        limits: "The program said that it was done, and the verification did not find in the image what was read.".into(),
+    })
 }
 
 #[cfg(test)]
@@ -551,7 +577,7 @@ pub(crate) mod tests {
             version: "1".into(),
             went: Went::Ended(Some(code)),
             out: out.into(),
-            err: String::new(),
+            ..Said::default()
         }
     }
 
@@ -663,12 +689,106 @@ pub(crate) mod tests {
             ),
             ("acquire", no_log, "the audit log cannot be written"),
             ("acquired", no_case, "case"),
-            ("acquired", no_image, "image.E01"),
         ] {
             let stage = stage(at, spoil);
             let refused = started(&stage).unwrap_err();
             assert!(refused.contains(why), "{at}: {refused}");
             assert_eq!(stage.left(), 0, "{at}");
+        }
+    }
+
+    fn nobody_waits(asked: &Reading, _: &Path) {
+        asked.gone.store(true, Ordering::Relaxed);
+    }
+
+    /// The journal tells the end that the run had, and not that an image was made which the case does not hold.
+    #[test]
+    fn an_image_that_the_case_did_not_take_is_entered_as_none() {
+        for (spoil, outcome, why) in [
+            (no_image as Spoil, "limit_exceeded", "image.E01"),
+            (nobody_waits, "cancelled", "nobody waited"),
+        ] {
+            let stage = stage("acquired", spoil);
+            let told = started(&stage).unwrap();
+            assert_eq!(
+                (&told["outcome"], &told["id"]),
+                (&json!(outcome), &json!(null))
+            );
+            let limits = told["limits"].as_str().unwrap();
+            assert!(
+                limits.contains(why) && limits.contains("Nothing was taken"),
+                "{limits}"
+            );
+            let runs = stage.ask("case", json!({ "case": stage.case, "view": "runs" }));
+            let runs = runs.unwrap()["shown"].as_array().unwrap().clone();
+            assert_eq!((runs.len(), &runs[0]["outcome"]), (1, &json!(outcome)));
+            assert_eq!(stage.left(), 0);
+        }
+    }
+
+    /// One that was stopped, that is not there, or whose words are not all read did not fail: it says nothing.
+    #[test]
+    fn a_verification_that_did_not_end_is_told_as_what_it_was() {
+        for (id, went, cut, outcome, why) in [
+            (
+                "acquired",
+                Went::Left,
+                false,
+                "cancelled",
+                "is not verified",
+            ),
+            (
+                "acquired",
+                Went::TooLong,
+                false,
+                "limit_exceeded",
+                "is not verified",
+            ),
+            (
+                "acquired",
+                Went::Missing("nowhere".into()),
+                false,
+                "dependency_missing",
+                "is not verified",
+            ),
+            (
+                "acquired",
+                Went::Ended(Some(0)),
+                true,
+                "contract_failed",
+                "told more than weapon reads",
+            ),
+            (
+                "acquire",
+                Went::Ended(Some(0)),
+                true,
+                "contract_failed",
+                "told more than weapon reads",
+            ),
+        ] {
+            let mut stage = stage("never", no_log);
+            stage.cfg.asks = Lookups::default().reading(Arc::new(move |asked| {
+                let said = answers(asked);
+                match asked.document.id == id && asked.args.is_some() {
+                    true => Said {
+                        went: went.clone(),
+                        cut,
+                        ..said
+                    },
+                    false => said,
+                }
+            }));
+            let told = started(&stage).unwrap();
+            assert_eq!(
+                (&told["outcome"], &told["id"]),
+                (&json!(outcome), &json!(null)),
+                "{told}"
+            );
+            let limits = told["limits"].as_str().unwrap();
+            assert!(
+                limits.contains(why) && !limits.contains("did not find"),
+                "{limits}"
+            );
         }
     }
 

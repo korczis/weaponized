@@ -28,6 +28,8 @@ pub enum State {
 /// What was seen in the answer. The judgement is modelled in `lean/Weapon/Opening.lean`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Seen {
+    /// The program said more than was read of it, so what was not found in its words may still stand there.
+    pub cut: bool,
     /// The format can tell that its content was changed.
     pub tells: bool,
     /// The program ended with 0.
@@ -47,6 +49,7 @@ pub struct Seen {
 
 pub fn judge(seen: Seen) -> State {
     match seen {
+        Seen { cut: true, .. } => State::Unreadable,
         Seen { changed: true, .. } => State::Changed,
         Seen { wrong: true, .. } => State::WrongKey,
         Seen {
@@ -63,19 +66,26 @@ pub fn judge(seen: Seen) -> State {
     }
 }
 
+/// What `gpg` tells when the key does not open the session key of the message.
+const WRONG: [&str; 3] = ["ERROR", "symkey_decrypt.maybe_error", "11_BAD_PASSPHRASE"];
+
 /// What `gpg` wrote to its status. Its other words are for people and change with their language.
-pub fn openpgp(said: &str, code: Option<i32>) -> Seen {
+///
+/// A line is known by its first word, and a wrong key by all of its line. Any other end of a line may be a name that
+/// the sender chose.
+pub fn openpgp(said: &str, code: Option<i32>, cut: bool) -> Seen {
     let all = said.lines().filter_map(|l| l.strip_prefix("[GNUPG:] "));
-    let all: Vec<_> = all.collect();
-    let is = |word: &str| all.iter().any(|l| l.split(' ').next() == Some(word));
+    let all: Vec<Vec<_>> = all.map(|l| l.split(' ').collect()).collect();
+    let is = |word: &str| all.iter().any(|words| words[0] == word);
     let ended = code == Some(0);
     Seen {
+        cut,
         tells: true,
         ended,
         opened: is("DECRYPTION_OKAY"),
         intact: is("GOODMDC"),
         changed: is("BADMDC"),
-        wrong: all.iter().any(|l| l.ends_with("_BAD_PASSPHRASE")),
+        wrong: all.iter().any(|words| words[..] == WRONG),
         public: is("NO_SECKEY"),
         plain: ended && !is("BEGIN_DECRYPTION"),
     }
@@ -141,9 +151,10 @@ mod tests {
         for one in GPG.split("== ").skip(1) {
             let (head, said) = one.split_once('\n').unwrap();
             let (what, code) = head.split_once(' ').unwrap();
-            let state = judge(openpgp(said, code.parse().ok()));
+            let state = judge(openpgp(said, code.parse().ok(), false));
             let wanted = match what {
-                "opened" | "armored" | "ocb" | "signed" => State::Opened,
+                // The last one carries the name `x_BAD_PASSPHRASE`, which its sender chose.
+                "opened" | "armored" | "ocb" | "signed" | "named" => State::Opened,
                 "wrong" | "changed-beginning" => State::WrongKey,
                 "changed" | "changed-ocb" => State::Changed,
                 "cut" | "no-check" | "not-openpgp" => State::Unreadable,
@@ -153,13 +164,25 @@ mod tests {
             assert_eq!(state, wanted, "{what}");
             heard += 1;
         }
-        assert_eq!(heard, 13);
+        assert_eq!(heard, 14);
         // A program that was ended by a signal, and the words without the code.
         let good = GPG.split("== ").nth(1).unwrap();
-        assert_eq!(judge(openpgp(good, None)), State::Unreadable);
+        assert_eq!(judge(openpgp(good, None, false)), State::Unreadable);
         // Words that only look like the status do not count.
         let quoted = good.replace("[GNUPG:] ", "gpg: [GNUPG:] ");
-        assert_ne!(judge(openpgp(&quoted, Some(0))), State::Opened);
+        assert_ne!(judge(openpgp(&quoted, Some(0), false)), State::Opened);
+    }
+
+    /// A message for very many people fills the status before the word that it is encrypted.
+    #[test]
+    fn words_that_are_not_all_there_say_nothing() {
+        for one in GPG.split("== ").skip(1) {
+            let (_, said) = one.split_once('\n').unwrap();
+            for words in [said, "[GNUPG:] ENC_TO 0000000000000000 18 0\n"] {
+                let seen = openpgp(words, Some(0), true);
+                assert_eq!(judge(seen), State::Unreadable, "{one}");
+            }
+        }
     }
 
     #[test]

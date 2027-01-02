@@ -26,6 +26,11 @@ audit_log = ".weapon/audit.jsonl"
 # `modules_dir`, because a file there may be anybody's. Without this line nothing is taken over. Default: none.
 # intake = "~/weapon-intake"
 
+# The most bytes that `weapon case decrypt` keeps of one content. Three hundred bytes can hold a content of hundreds of
+# megabytes, so the free space of the disk is no bound that protects it. What is larger is told as
+# `limit_exceeded`, and nothing of it is kept. Default: 4294967296, which is 4 GiB.
+# most_opened = 4294967296
+
 # After how many days a job of nmap or of a flow is deleted: its folder beside the log tells of
 # somebody's network. It happens when the next scan of nmap or the next flow starts, and never to a
 # job of which something may still run. Without this line every job is kept. Default: none.

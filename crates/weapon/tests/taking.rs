@@ -89,6 +89,10 @@ fn stand_ins() -> &'static PathBuf {
                  how=changed|how=cut|how=no-check) cat '{d}/content'; cat \"{d}/gpg-${{how#how=}}\" >&2; exit 2;;\n\
                  how=private-key) cat '{d}/gpg-private-key' >&2; exit 2;;\n\
                  how=signed-only) cat '{d}/content'; cat '{d}/gpg-signed-only' >&2;;\n\
+                 how=named) cat '{d}/content'; cat '{d}/gpg-named' >&2;;\n\
+                 how=some|how=many) cat '{d}/content'; n=200; [ $how = how=some ] || n=40000\n\
+                   i=0; while [ $i -lt $n ]; do echo '[GNUPG:] ENC_TO 0000000000000000 18 0'; i=$((i+1)); done >&2\n\
+                   cat '{d}/gpg-opened' >&2;;\n\
                  *) cat '{d}/content'; echo \"gpg $*\"; env; cat '{d}/gpg-opened' >&2;; esac",
                 how("encrypted")
             )),
@@ -257,9 +261,11 @@ fn every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it() {
     let input = json!({ "case": place.case, "medium": "stick", "source": SOURCE, "by": "ann",
         "write_protection": PROTECTED, "consistency": "nobody wrote to it" });
     let mut plans = Vec::new();
-    for plan in place
+    for (door, plan) in place
         .weapon
         .everywhere("acquire", &input, &place.words("stick"))
+        .into_iter()
+        .enumerate()
     {
         let plan = plan.unwrap();
         assert_eq!(
@@ -274,8 +280,8 @@ fn every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it() {
         );
         // A file is not a medium, whatever somebody calls it.
         assert_eq!(
-            (&plan["device"], &plan["kind"]),
-            (&json!(false), &json!("logical_export"))
+            (&plan["is"], &plan["kind"]),
+            (&json!("file"), &json!("logical_export"))
         );
         assert!(
             plan["command"]
@@ -287,12 +293,29 @@ fn every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it() {
         assert!(plan["range"]
             .as_str()
             .unwrap()
-            .starts_with("sectors 0 to 15 of the medium `stick`"));
+            .starts_with("sectors 0 to 15 of the file that was named as `stick`"));
         assert!(!plan.to_string().contains("media/stick"), "{plan}");
-        plans.push(plan["plan"].as_str().unwrap().to_string());
+        // The hash is made of the path of the medium, which can be guessed. Who may not start it learns neither the
+        // hash nor where the program lies.
+        match door {
+            0 => {
+                assert!(plan["program"].as_str().unwrap().ends_with("/ewfacquire"));
+                plans.push(plan["plan"].as_str().unwrap().to_string());
+            }
+            _ => {
+                let all = plan.as_object().unwrap();
+                assert!(
+                    !all.contains_key("plan") && !all.contains_key("program"),
+                    "{plan}"
+                );
+                assert!(!plan.to_string().contains(&plans[0]), "{plan}");
+                assert!(plan["limits"]
+                    .as_str()
+                    .unwrap()
+                    .contains("shows this plan with its hash"));
+            }
+        }
     }
-    plans.dedup();
-    assert_eq!(plans.len(), 1);
     assert_eq!(
         (
             place.view("artifacts").len(),
@@ -309,6 +332,16 @@ fn every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it() {
         ("http", place.weapon.http("acquire", &start)),
         ("mcp", place.weapon.mcp("acquire", &start)),
         ("rhai", place.weapon.rhai("acquire", &start)),
+        ("a shell of weapon", {
+            let words = place
+                .words("stick")
+                .into_iter()
+                .chain(["--start", &plans[0]]);
+            let mut command = Weapon::command(&place.weapon.config);
+            command.args(words).env("WEAPON_CHILD", "1");
+            let out = command.output().unwrap();
+            Err(String::from_utf8([out.stdout, out.stderr].concat()).unwrap())
+        }),
         ("rhai at the command line", {
             let script = place.weapon.dir.join("start.rhai");
             std::fs::write(
@@ -333,7 +366,7 @@ fn every_door_shows_the_plan_and_only_a_person_at_the_command_line_starts_it() {
     }
     assert_eq!((place.view("artifacts").len(), place.copies()), (0, 0));
     let log = std::fs::read_to_string(place.weapon.dir.join("audit.jsonl")).unwrap();
-    assert_eq!(log.matches("\"asked\":\"acquire\"").count(), 8, "{log}");
+    assert_eq!(log.matches("\"asked\":\"acquire\"").count(), 9, "{log}");
     assert!(!log.contains(SOURCE) && !log.contains(PROTECTED) && !log.contains("media/stick"));
 
     // The person starts what was shown, and the case can work with the image at once.
@@ -559,17 +592,49 @@ fn a_medium_that_the_user_may_not_read_is_told_as_that() {
     assert_eq!(place.view("runs")[0]["outcome"], "denied");
 }
 
+/// Ctrl-C and a terminal that closes end it alike, but for a weapon that was told to stay when its terminal closes.
 #[test]
 fn a_person_stops_it_and_nothing_of_it_is_an_image() {
+    let mut all = vec![("-INT", false), ("-INT", true)];
+    // A test that was itself started to outlive its terminal hands that on.
+    let heard = Command::new("/bin/sh")
+        .args(["-c", "kill -HUP $$"])
+        .status();
+    match heard.unwrap().success() {
+        true => println!("SIGHUP is ignored here, so a terminal that closes is not tested"),
+        false => all.push(("-HUP", false)),
+    }
+    for (signal, stays) in all {
+        stopped_by(signal, stays);
+    }
+}
+
+fn stopped_by(signal: &str, stays: bool) {
     let dir = stand_ins();
-    let place = place("stopped", &[("stick", medium("slow"))], "");
+    let _ = std::fs::remove_file(dir.join("closed"));
+    let place = place(
+        &format!("stopped{signal}-{stays}"),
+        &[("stick", medium("slow"))],
+        "",
+    );
     let plan = place.plan("stick", &[]).unwrap()["plan"]
         .as_str()
         .unwrap()
         .to_string();
     let mut command = Weapon::command(&place.weapon.config);
     command.args(place.words("stick")).args(["--start", &plan]);
-    let child = command
+    let mut command = match stays {
+        false => command,
+        true => {
+            // As `nohup` does it.
+            let mut shell = Command::new("/bin/sh");
+            shell.args(["-c", "trap '' HUP; exec \"$@\"", "sh"]);
+            shell.arg(command.get_program()).args(command.get_args());
+            shell.current_dir(&place.weapon.dir);
+            shell
+        }
+    };
+    let mut child = command
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
@@ -582,8 +647,14 @@ fn a_person_stops_it_and_nothing_of_it_is_an_image() {
     // Long enough to be told once how far it is.
     std::thread::sleep(Duration::from_secs(4));
     let pid = child.id().to_string();
+    if stays {
+        let told = Command::new("/bin/kill").args(["-HUP", &pid]).status();
+        assert!(told.unwrap().success());
+        std::thread::sleep(Duration::from_secs(1));
+        assert!(child.try_wait().unwrap().is_none(), "it did not stay");
+    }
     assert!(Command::new("/bin/kill")
-        .args(["-INT", &pid])
+        .args([signal, &pid])
         .status()
         .unwrap()
         .success());
@@ -814,6 +885,14 @@ fn every_other_end_is_told_apart_and_nothing_of_it_is_kept() {
             "unreadable",
             "contract_failed",
         ),
+        // It tells more than is read of it, and the word that it is encrypted may be in the rest.
+        (
+            "n.gpg",
+            openpgp("many"),
+            "archive",
+            "unreadable",
+            "contract_failed",
+        ),
         (
             "m.zip",
             b"PK\x03\x04 how=x".to_vec(),
@@ -845,9 +924,34 @@ fn every_other_end_is_told_apart_and_nothing_of_it_is_kept() {
     assert!(!place.view("custody").iter().any(|s| s["what"] == "copied"));
     let why = place.open(&json!("a1"), "nobody").unwrap_err();
     assert!(
-        why.contains("no key `nobody`; there are archive, other, lost"),
+        why.contains("no key with that name; there are archive, other, lost")
+            && !why.contains("nobody"),
         "{why}"
     );
+    // Somebody writes the key itself where its name belongs. No door repeats it, and the log does not hold it.
+    let input =
+        json!({ "case": place.case, "artifact": "a1", "key": KEY, "by": "ann", "right": "r" });
+    let words = [
+        "case",
+        "decrypt",
+        &place.case,
+        "a1",
+        "--key",
+        KEY,
+        "--by",
+        "ann",
+        "--right",
+        "r",
+    ];
+    for told in place.weapon.everywhere("open_encrypted", &input, &words) {
+        let why = told.unwrap_err();
+        assert!(
+            why.contains("no key with that name") && !why.contains(KEY),
+            "{why}"
+        );
+    }
+    let wrote = place.wrote();
+    assert!(!wrote.contains(KEY) && !wrote.contains(&hash(KEY.as_bytes())));
     for (by, right) in [(" ", "r"), ("ann", "")] {
         let input = json!({ "case": place.case, "artifact": "a1", "key": "archive", "by": by, "right": right });
         assert!(place
@@ -874,6 +978,62 @@ fn every_other_end_is_told_apart_and_nothing_of_it_is_kept() {
         }
         assert_eq!(place.view("runs")[n - 1]["outcome"], "cancelled");
     }
+}
+
+/// The words of a message that its sender chose, and a message for hundreds of people.
+#[test]
+fn a_right_key_opens_whatever_the_message_says_of_itself() {
+    stand_ins();
+    let place = place("says", &[], "");
+    for how in ["named", "some"] {
+        let artifact = place.add(&format!("{how}.gpg"), &openpgp(how));
+        let done = place.open(&artifact, "archive").unwrap();
+        assert_eq!(done["state"], "opened", "{how}: {done}");
+    }
+}
+
+#[test]
+fn a_content_that_is_larger_than_the_operator_allows_is_not_kept() {
+    stand_ins();
+    let place = place("bound", &[], "most_opened = 10\n");
+    for (name, bytes) in [("a.gpg", openpgp("good")), ("b.pdf", pdf("good"))] {
+        let artifact = place.add(name, &bytes);
+        let done = place.open(&artifact, "archive").unwrap();
+        assert_eq!(
+            (&done["outcome"], &done["folder"]),
+            (&json!("limit_exceeded"), &json!(null)),
+            "{done}"
+        );
+        assert!(
+            done["limits"]
+                .as_str()
+                .unwrap()
+                .contains("larger than the 10 bytes"),
+            "{done}"
+        );
+        assert_eq!(place.copies(), 0);
+    }
+}
+
+/// A command of a caller may run weapon itself, and that is no person.
+#[test]
+fn a_command_of_a_caller_carries_the_mark_of_weapon() {
+    let open = "exec_token = 'exec-token-of-thirty-two-letters'\n[modes]\nexec = true\n";
+    let dir = std::env::temp_dir().join(format!("weapon-taking-mark-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("tree")).unwrap();
+    std::fs::write(
+        dir.join("weapon.toml"),
+        format!("audit_log = 'audit.jsonl'\nroot = 'tree'\n{open}"),
+    )
+    .unwrap();
+    std::fs::write(dir.join("mark.rhai"), "sh(\"echo mark=$WEAPON_CHILD\")").unwrap();
+    let out = Weapon::command(&dir.join("weapon.toml"))
+        .args(["rhai", "mark.rhai"])
+        .output()
+        .unwrap();
+    let said = String::from_utf8([out.stdout, out.stderr].concat()).unwrap();
+    assert!(said.contains("mark=1"), "{said}");
+    std::fs::remove_dir_all(dir).unwrap();
 }
 
 /// A constructed disk that does not compress.
@@ -1013,13 +1173,27 @@ fn encrypted(dir: &Path, name: &str, content: &[u8], more: &[&str]) -> Vec<u8> {
 #[ignore = "it asks the real gpg and qpdf"]
 fn the_real_gpg_and_qpdf_open_what_the_test_encrypted_and_nothing_that_was_changed() {
     keys();
-    let place = place("real-open", &[], "");
+    let place = place("real-open", &[], "most_opened = 1000000\n");
     // The socket of gpg's helper needs a short path.
     let dir = PathBuf::from(format!("/tmp/weapon-gpg-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let content = &disk()[..300_000];
     let good = encrypted(&dir, "mail.txt", content, &["-z", "0"]);
     let armored = encrypted(&dir, "letter.txt", b"a constructed letter\n", &["-a"]);
+    // The name inside looks like the word of a wrong key.
+    let named = encrypted(
+        &dir,
+        "named.txt",
+        b"a name\n",
+        &["--set-filename", "x_BAD_PASSPHRASE"],
+    );
+    let zeros = encrypted(
+        &dir,
+        "zeros",
+        &vec![0; 2 << 20],
+        &["-z", "9", "--compress-algo", "bzip2"],
+    );
+    assert!(zeros.len() < 1000, "{}", zeros.len());
     let _ = Command::new("gpgconf")
         .args(["--homedir", "home", "--kill", "all"])
         .current_dir(&dir)
@@ -1044,6 +1218,8 @@ fn the_real_gpg_and_qpdf_open_what_the_test_encrypted_and_nothing_that_was_chang
     for (name, bytes, key, state) in [
         ("mail.gpg", good.clone(), "archive", "opened"),
         ("letter.asc", armored, "archive", "opened"),
+        ("named.gpg", named, "archive", "opened"),
+        ("zeros.gpg", zeros, "archive", "limit_exceeded"),
         ("wrong.gpg", good.clone(), "other", "wrong_key"),
         (
             "changed.gpg",

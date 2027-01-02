@@ -164,6 +164,7 @@ change, so to fill a very long list entry by entry takes long.
 | `modes.introspect` | `true` |
 | `modes.orchestrate` | `true` |
 | `modules_dir` | `"external"` |
+| `most_opened` | `4294967296` |
 | `plugins_dir` | none |
 | `principal` | none |
 | `principal.for` | none |

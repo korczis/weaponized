@@ -286,10 +286,14 @@ pub(crate) fn execute(
     run(command, hidden, with)
 }
 
+/// The variable that weapon sets for every command of a caller. A weapon that finds it was started by no person.
+pub const CHILD: &str = "WEAPON_CHILD";
+
 fn run(mut command: Command, hidden: &[String], with: &Programs) -> std::io::Result<InvokeResult> {
     for name in hidden {
         command.env_remove(name);
     }
+    command.env(CHILD, "1");
     let started = Instant::now();
     let output = with.output(&mut command).map_err(|why| {
         // The system says the same of a program and of a folder that is not there.

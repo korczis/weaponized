@@ -11,7 +11,7 @@ use weapon_cases::acquisition::{self, Acquisition, Given, Kind, Segment, FORM};
 use weapon_cases::image::Agrees;
 use weapon_cases::intake::{Aside, Folder, Found, Raw, Taken, MOST_TAKEN};
 use weapon_cases::store::MOST_BYTES;
-use weapon_cases::{Act, Case, Cases, Handling};
+use weapon_cases::{Act, Case, Cases, Handling, Outcome, Run};
 
 struct Place {
     dir: PathBuf,
@@ -38,14 +38,14 @@ fn place(name: &str) -> Place {
     Place { dir, cases, case }
 }
 
-fn record(segments: Vec<Segment>) -> Acquisition {
+fn record(segments: Vec<Segment>) -> (Acquisition, Option<Run>) {
     let given = Given {
         kind: Kind::HandedOver,
         by: "ann".into(),
         facts: Default::default(),
         reference: None,
     };
-    Acquisition {
+    let record = Acquisition {
         form: FORM.into(),
         untold: given.untold(),
         given,
@@ -54,7 +54,26 @@ fn record(segments: Vec<Segment>) -> Acquisition {
         vouched_from: "2026-01-01T00:00:00Z".into(),
         compared: Agrees::NotGiven,
         run: None,
-    }
+    };
+    (record, None)
+}
+
+/// The same with the run that made the files.
+fn with_a_run(segments: Vec<Segment>) -> (Acquisition, Option<Run>) {
+    let run = Run {
+        id: String::new(),
+        tool: "ewfacquire".into(),
+        version: "1".into(),
+        inputs: Vec::new(),
+        outcome: Outcome::Found,
+        code: Some(0),
+        began: "2026-01-01T00:00:00Z".into(),
+        ended: "2026-01-01T00:00:01Z".into(),
+        scope: "a medium".into(),
+        limits: String::new(),
+        by: None,
+    };
+    (record(segments).0, Some(run))
 }
 
 impl Place {
@@ -204,6 +223,40 @@ fn nothing_partial_gets_a_name() {
 }
 
 #[test]
+fn a_run_is_entered_when_the_case_holds_what_it_made() {
+    let place = place("run");
+    let take = |files: &[Found], stop: &dyn Fn() -> bool| {
+        let from = ("the client", None);
+        place
+            .cases
+            .take(&place.case, files, from, with_a_run, "test", stop)
+    };
+    let files = [place.put("image.E01", &[1; 3000])];
+    assert!(take(&files, &|| true).is_err());
+    let now = place.now();
+    assert!(now.runs.is_empty() && now.artifacts.is_empty());
+    let taken = take(&files, &|| false).unwrap();
+    let now = place.now();
+    assert_eq!((now.runs.len(), now.runs[0].id.as_str()), (1, "x1"));
+    assert_eq!(taken.record.run.as_deref(), Some("x1"));
+    let kept = place.cases.bytes(&now, &taken.id).unwrap();
+    assert!(String::from_utf8(kept).unwrap().contains("\"run\": \"x1\""));
+}
+
+#[test]
+fn a_content_larger_than_allowed_is_not_kept() {
+    let place = place("most");
+    let raw = |name: &str| Raw::new(&place.dir.join(name), "").unwrap().at_most(10);
+    let mut fits = raw("fits");
+    fits.write_all(&[1; 10]).unwrap();
+    assert_eq!(fits.end().unwrap().1, 10);
+    let mut long = raw("long");
+    long.write_all(&[1; 10]).unwrap();
+    let why = long.write_all(&[1]).unwrap_err().to_string();
+    assert!(why.contains("larger than the 10 bytes"), "{why}");
+}
+
+#[test]
 fn what_does_not_fit_is_not_begun() {
     let place = place("fits");
     for (bytes, why) in [(MOST_TAKEN + 1, "at most"), (MOST_TAKEN, "are free")] {
@@ -324,19 +377,17 @@ fn a_folder_goes_with_its_use_unless_it_gets_a_name() {
     assert_eq!(mode & 0o777, 0o700);
     drop(first);
     assert!(!gone.exists());
-    // What a weapon that is gone left is deleted, and what another one works on is not.
-    let (left, file) = (
-        root.join(".2147483647-take0"),
-        root.join(".2147483647-take1"),
-    );
-    let used = root.join(".1-take0");
-    for folder in [&left, &used, &root.join("kept")] {
-        std::fs::create_dir(folder).unwrap();
-    }
-    std::fs::write(&file, "x").unwrap();
+    // What a weapon that is gone left is deleted, and what another one works on is not, whatever its number is.
+    let left = root.join(".take-0123456789abcdef");
+    std::fs::create_dir(&left).unwrap();
+    std::fs::write(left.join("content"), "a part").unwrap();
+    std::fs::create_dir(root.join("kept")).unwrap();
+    let used = Aside::new(&root).unwrap();
     let named = Aside::new(&root).unwrap().named("copy").unwrap();
-    assert!(named.is_dir() && used.exists() && !left.exists() && !file.exists());
-    assert_eq!(names(&root), [".1-take0", "copy", "kept"]);
+    assert!(named.is_dir() && used.path().is_dir() && !left.exists());
+    assert_eq!(names(&root).len(), 3);
+    drop(used);
+    assert_eq!(names(&root), ["copy", "kept"]);
     std::fs::write(named.join("f"), "x").unwrap();
     assert!(
         Aside::new(&root).unwrap().named("copy").is_err(),

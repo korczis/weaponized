@@ -24,8 +24,9 @@ use weapon_core::Danger;
 
 /// The most it may say.
 const LARGEST: u64 = 16 << 20;
-/// The most of its stderr that is looked at.
-const REASON: u64 = 16 << 10;
+/// The most of its stderr that is looked at. `gpg` names there each of the recipients of a message, and only then
+/// what it is.
+const REASON: u64 = 1 << 20;
 const LOOK: Duration = Duration::from_millis(20);
 /// How often it is told that a program still runs, and how long one that writes files may take to close them.
 const BEAT: Duration = Duration::from_secs(1);
@@ -48,8 +49,7 @@ fn read_in(env: &[(String, String)], reading: &Reading, longest: Duration) -> Sa
     let nothing = |went| Said {
         version: UNTOLD.into(),
         went,
-        out: Vec::new(),
-        err: String::new(),
+        ..Said::default()
     };
     let program = match find(&asked.program, env) {
         Ok(program) => program,
@@ -84,12 +84,15 @@ fn read_in(env: &[(String, String)], reading: &Reading, longest: Duration) -> Sa
         String::from_utf8_lossy(&told.out),
         told.err
     ));
-    match reading.args {
-        None => Said { version, ..told },
-        Some(args) => Said {
-            version,
-            ..run(args, reading.bytes, reading.into)
-        },
+    let said = match reading.args {
+        None => told,
+        Some(args) => run(args, reading.bytes, reading.into),
+    };
+    let at = program.clone();
+    Said {
+        at,
+        version,
+        ..said
     }
 }
 
@@ -118,7 +121,7 @@ fn ran(
                 Some(into) => content(out, into),
             })
         });
-        let err = all.spawn(move || first(err, REASON));
+        let err = all.spawn(move || first(err, REASON + 1));
         let (mut out, mut ended) = (None, None);
         let mut next = Instant::now() + BEAT;
         let went = loop {
@@ -158,12 +161,16 @@ fn ran(
             own.ends();
             end(&mut child, reading.document.writes);
         }
-        let err = err.join().unwrap_or_default();
+        let mut err = err.join().unwrap_or_default();
+        let cut = err.len() as u64 > REASON;
+        err.truncate(REASON as usize);
         Said {
+            at: String::new(),
             version: UNTOLD.into(),
             went,
             out: out.unwrap_or_default(),
             err: String::from_utf8_lossy(&err).into(),
+            cut,
         }
     }))
 }
@@ -282,6 +289,18 @@ mod tests {
         let out = String::from_utf8(all.out).unwrap();
         assert_eq!(out, "%PDF-one\n-layout -enc UTF-8 - -||/\n");
         assert_eq!(all.err, "why\n");
+    }
+
+    #[test]
+    fn words_that_are_not_all_kept_are_told_as_that() {
+        for (bytes, cut) in [(REASON, false), (REASON + 1, true)] {
+            let said = said(
+                "words",
+                &format!("head -c {bytes} /dev/zero | tr '\\0' x >&2"),
+            );
+            assert_eq!((said.err.len() as u64, said.cut), (REASON, cut));
+            assert!(said.at.ends_with("/pdftotext"), "{}", said.at);
+        }
     }
 
     #[test]

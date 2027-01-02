@@ -32,10 +32,12 @@ nobody knows. ADR 0018 says how a case is kept.
 - How an image or a recording came to be is the word of a person, with what its kind cannot show. It is never read out of the file.
 - A file is taken over by its plain name from the folder `intake`, and no program gets the file that the case keeps.
 - A working copy has a name only when its hash is the one that was verified. A part that a program left behind is removed, and no handling stands for it.
-- An image of a medium is taken only when a person at the command line starts the plan that was shown. HTTP, MCP and Rhai get the plan. What was cut or failed, or what
-  the verification did not find, is never an image (ADR 0032).
-- A key of `[[key]]` goes to a program on its standard input and nowhere else. A case and the log hold its name. One key is tried once, the ground for it is the word of
-  the caller, and content is kept only when its format found it unchanged or can say nothing, which the answer then tells.
+- An image of a medium is taken only when a person at the command line starts the plan that was shown. HTTP, MCP and Rhai get the plan
+  without the hash that starts it. What was cut or failed, or what the verification did not find, is never an image. A run is entered as `found` when the case holds
+  what it made, and a verification that did not end is not told as one that failed (ADR 0032).
+- A key of `[[key]]` goes to a program on its standard input and nowhere else. A case and the log hold its name, and a name that the configuration
+  does not know is neither repeated nor logged. One key is tried once, the ground for it is the word of
+  the caller, and content is kept only when its format found it unchanged or can say nothing, which the answer then tells. Nothing is judged by what a program did not say when not all of its words were read. A content gets its name after the case knows of it.
 - An export is called whole only when a reference from outside confirms its last line and nothing was left out. `weapon-verify` takes no code from the crates that write exports.
 - An action is performed or verified only with a place that shows it.
 - A service is a file in `crates/weapon-cases/packs` with its limits, in both languages, and every operation it needs exists.

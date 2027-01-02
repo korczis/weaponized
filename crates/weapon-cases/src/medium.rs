@@ -3,20 +3,46 @@
 
 use std::fs::{File, Metadata};
 use std::io::{self, ErrorKind, Seek, SeekFrom};
-use std::os::unix::fs::{FileExt, FileTypeExt};
+use std::os::unix::fs::{FileExt, FileTypeExt, MetadataExt};
 use std::path::Path;
 
-use rustix::fs::{Mode, OFlags};
+use rustix::fs::{major, minor, Mode, OFlags};
+use serde::Serialize;
 
 /// How much is read at once. Every sector size in use divides it.
 const BLOCK: u64 = 4096;
 /// No single disk is larger than that, so what still answers there has no end.
 const FAR: u64 = 1 << 46;
 
+/// What lies at the path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Is {
+    File,
+    /// A disk as the system sees it, with all its partitions.
+    Whole,
+    Partition,
+    /// A device, and the system does not tell whether it is a whole medium.
+    Device,
+}
+
+impl Is {
+    /// What is read, for the plan and for the record.
+    pub fn told(self) -> &'static str {
+        match self {
+            Self::File => "the file that was named as",
+            Self::Whole => "the whole medium",
+            Self::Partition => "a partition of a medium, and not of all of it, named as",
+            Self::Device => {
+                "the device that was named (weapon cannot tell whether that is a whole medium) as"
+            }
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Medium {
-    /// A disk, and not a file.
-    pub device: bool,
+    pub is: Is,
     pub bytes: u64,
 }
 
@@ -43,13 +69,13 @@ pub fn look(path: &Path) -> Result<Medium, No> {
     let how = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::NOCTTY;
     let opened = rustix::fs::open(path, how | OFlags::CLOEXEC, Mode::empty());
     let opened = opened.map_err(|e| failed(e.into()))?;
-    measured(File::from(opened)).map_err(failed)
+    measured(File::from(opened), path).map_err(failed)
 }
 
-fn measured(mut file: File) -> io::Result<Medium> {
+fn measured(mut file: File, path: &Path) -> io::Result<Medium> {
     let is = file.metadata();
     let device = is.as_ref().is_ok_and(is_device);
-    if !device && !is.is_ok_and(|is| is.is_file()) {
+    if !device && !is.as_ref().is_ok_and(Metadata::is_file) {
         return Err(io::Error::other("it is neither a disk nor a file"));
     }
     // macOS tells no length of a device, so its end is looked for.
@@ -57,7 +83,36 @@ fn measured(mut file: File) -> io::Result<Medium> {
         Ok(bytes) if bytes > 0 || !device => bytes,
         _ => end(|at| file.read_at(&mut [0; BLOCK as usize], at))?,
     };
-    Ok(Medium { device, bytes })
+    let is = match device {
+        false => Is::File,
+        true => named(path)
+            .unwrap_or_else(|| is.map_or(Is::Device, |is| numbered(Path::new("/sys/dev"), &is))),
+    };
+    Ok(Medium { is, bytes })
+}
+
+/// macOS tells a partition by its name alone: `disk4s2`, or `rdisk4s2`. A name without that is still no proof of a
+/// whole medium: it may be a container of volumes that lies in a partition.
+fn named(path: &Path) -> Option<Is> {
+    let name = path.file_name()?.to_str()?;
+    let name = name.strip_prefix('r').unwrap_or(name);
+    let rest = name.strip_prefix("disk")?;
+    let parts: Vec<_> = rest.split('s').collect();
+    let number = |part: &&str| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit());
+    (parts.len() > 1 && parts.iter().all(number)).then_some(Is::Partition)
+}
+
+/// Linux tells it under the number of the device, whatever its name is. Only a disk has a place where it is plugged
+/// in; an encrypted or a joined volume has none.
+fn numbered(sys: &Path, is: &Metadata) -> Is {
+    let kind = ["char", "block"][usize::from(is.file_type().is_block_device())];
+    let number = format!("{}:{}", major(is.rdev() as _), minor(is.rdev() as _));
+    let of = sys.join(kind).join(number);
+    match (of.join("partition").exists(), of.join("device").exists()) {
+        (true, _) => Is::Partition,
+        (_, true) => Is::Whole,
+        _ => Is::Device,
+    }
 }
 
 fn is_device(is: &Metadata) -> bool {
@@ -99,8 +154,8 @@ mod tests {
         let dir = dir.canonicalize().unwrap();
         let file = dir.join("disk.raw");
         std::fs::write(&file, [7; 1024]).unwrap();
-        let medium = |device, bytes| Ok(Medium { device, bytes });
-        assert_eq!(look(&file), medium(false, 1024));
+        let medium = |is, bytes| Ok(Medium { is, bytes });
+        assert_eq!(look(&file), medium(Is::File, 1024));
         let link = dir.join("link");
         std::os::unix::fs::symlink(&file, &link).unwrap();
         let why = |path: &Path| format!("{:?}", look(path).unwrap_err());
@@ -109,7 +164,7 @@ mod tests {
         assert!(why(&dir.join("none")).contains("No such file"));
         // It answers everywhere, and the other nowhere.
         assert!(why(Path::new("/dev/zero")).contains("no end"));
-        assert_eq!(look(Path::new("/dev/null")), medium(true, 0));
+        assert_eq!(look(Path::new("/dev/null")), medium(Is::Device, 0));
         let mut shut = std::fs::metadata(&file).unwrap().permissions();
         std::os::unix::fs::PermissionsExt::set_mode(&mut shut, 0);
         std::fs::set_permissions(&file, shut).unwrap();
@@ -117,6 +172,39 @@ mod tests {
         let root = File::open(&file).is_ok();
         assert_eq!(look(&file) == Err(No::Right), !root);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_partition_is_no_whole_medium() {
+        for (name, is) in [
+            ("disk4s1", true),
+            ("rdisk4s1", true),
+            ("disk3s1s1", true),
+            ("disk4", false),
+            ("rdisk4", false),
+            ("disks", false),
+            ("disk4s", false),
+            ("sdb1", false),
+            ("random", false),
+        ] {
+            let path = Path::new("/dev").join(name);
+            assert_eq!(named(&path), is.then_some(Is::Partition), "{name}");
+        }
+        assert_eq!(named(Path::new("/")), None);
+        // The folder that Linux keeps of its devices, made here for the one that is everywhere.
+        let sys = std::env::temp_dir().join(format!("weapon-sys-{}", std::process::id()));
+        let null = std::fs::metadata("/dev/null").unwrap();
+        let number = format!("{}:{}", major(null.rdev() as _), minor(null.rdev() as _));
+        let of = sys.join("char").join(number);
+        std::fs::create_dir_all(&of).unwrap();
+        assert_eq!(numbered(&sys, &null), Is::Device);
+        std::fs::create_dir(of.join("device")).unwrap();
+        assert_eq!(numbered(&sys, &null), Is::Whole);
+        std::fs::write(of.join("partition"), "1").unwrap();
+        assert_eq!(numbered(&sys, &null), Is::Partition);
+        let of_a_file = std::fs::metadata(of.join("partition")).unwrap();
+        assert_eq!(numbered(&sys, &of_a_file), Is::Device);
+        std::fs::remove_dir_all(sys).unwrap();
     }
 
     #[test]

@@ -8,8 +8,7 @@
     "crates/weapon-flow/src/guard.rs",
     "crates/weapon-flow/src/server.rs",
     "crates/weapon-flow/src/turn.rs",
-    "crates/weapon-verify/src/lib.rs",
-    "crates/weapon-verify/src/witness.rs"
+    "crates/weapon-verify/src/lib.rs"
   ],
   "connection": [
     "crates/weapon/src/main.rs",

@@ -172,6 +172,8 @@ Weapon.Opening.what_is_kept_is_unchanged_or_cannot_tell: propext
     Weapon.Opening.what_is_kept_is_unchanged_or_cannot_tell (s : Opening.Seen) (h : Opening.judge s = Opening.State.opened) : s.ended = true ∧ s.opened = true ∧ s.changed = false ∧ s.wrong = false ∧ (s.intact = true ∨ s.tells = false)
 Weapon.Opening.without_the_check_nothing_is_kept: propext
     Weapon.Opening.without_the_check_nothing_is_kept (s : Opening.Seen) (t : s.tells = true) (i : s.intact = false) : Opening.judge s ≠ Opening.State.opened
+Weapon.Opening.words_that_were_cut_say_nothing: propext
+    Weapon.Opening.words_that_were_cut_say_nothing (s : Opening.Seen) (h : s.cut = true) : Opening.judge s = Opening.State.unreadable
 Weapon.Seen.a_told_end_has_its_beginning: Classical.choice, Quot.sound, propext
     Weapon.Seen.a_told_end_has_its_beginning (whom n : Nat) (well : Bool) (log : List Seen.Line) (told : Seen.last whom well log = some n) : ∃ run newer old, log = newer ++ Seen.Line.ends run well :: old ∧ n = old.length + 1 ∧ Seen.Line.begins run whom ∈ old
 Weapon.Seen.an_end_counts_once: Classical.choice, Quot.sound, propext

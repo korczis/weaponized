@@ -473,7 +473,8 @@ key = '${client}'
     await send(form, { medium: 'stick', source: "the client's desk", by: 'an analyst', write_protection: 'none', consistency: 'nobody writes to it' });
     await it('planned', 'true').waitFor({ timeout: WAIT });
     await idle();
-    assert.match(await it('planned').textContent(), /weapon case acquire \S+ 'stick' --source 'the client'\\''s desk' --by 'an analyst' --write-protection 'none' --consistency 'nobody writes to it' --offset '0' --bytes '4096' --start [0-9a-f]{64}/);
+    assert.match(await it('planned').textContent(), /weapon case acquire \S+ 'stick' --source 'the client'\\''s desk' --by 'an analyst' --write-protection 'none' --consistency 'nobody writes to it' --offset '0' --bytes '4096'/);
+    assert.doesNotMatch(await it('planned').textContent(), /[0-9a-f]{64}/, 'the page shows the hash that starts an acquisition');
     assert.ok(await overflow(page) <= 0, 'the plan of an acquisition is wider than a phone');
     await accessible(page, `${l.lang} /console, the plan of an acquisition`);
     await r.shot('case-acquire');

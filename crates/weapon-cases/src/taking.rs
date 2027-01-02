@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::acquisition::Kind;
 use crate::image::{bytes_in, hash, sectors, Judged, Sectors, Verdict, MOST_NAMED};
 use crate::intake::MOST_TAKEN;
+use crate::medium::Is;
 use crate::outcome::Outcome;
 
 /// An image holds whole sectors. The verification of one with a part of a sector fails.
@@ -54,11 +55,11 @@ impl Range {
     }
 
     /// What it is: an image of a medium only when all of a device is read. A file is the content that somebody
-    /// put into it, and a part is what somebody chose.
-    pub fn kind(&self, device: bool) -> Kind {
-        match device && self.bytes == self.of {
-            true => Kind::PhysicalImage,
-            false => Kind::LogicalExport,
+    /// put into it, a partition is what somebody made on a medium, and a range is what somebody chose.
+    pub fn kind(&self, is: Is) -> Kind {
+        match is {
+            Is::Whole | Is::Device if self.bytes == self.of => Kind::PhysicalImage,
+            _ => Kind::LogicalExport,
         }
     }
 
@@ -72,14 +73,17 @@ impl Range {
         self.image().saturating_mul(2)
     }
 
-    pub fn told(&self, medium: &str) -> String {
+    /// Which sectors, and of what. Where nobody can tell whether a device is a whole medium, it says so.
+    pub fn told(&self, medium: &str, is: Is) -> String {
         let (first, last) = (
             self.offset / SECTOR,
             (self.offset + self.bytes) / SECTOR - 1,
         );
         format!(
-            "sectors {first} to {last} of the medium `{medium}`, {} of its {} bytes",
-            self.bytes, self.of
+            "sectors {first} to {last} of {} `{medium}`, {} of its {} bytes",
+            is.told(),
+            self.bytes,
+            self.of
         )
     }
 }
@@ -230,17 +234,30 @@ mod tests {
         let all = Range::of(SIZE, None, None).unwrap();
         assert_eq!((all.offset, all.bytes, all.of), (0, SIZE, SIZE));
         assert_eq!(
-            all.told("stick"),
-            "sectors 0 to 8191 of the medium `stick`, 4194304 of its 4194304 bytes"
+            all.told("stick", Is::Whole),
+            "sectors 0 to 8191 of the whole medium `stick`, 4194304 of its 4194304 bytes"
         );
+        for (is, kind, word) in [
+            (Is::File, Kind::LogicalExport, "the file that was named"),
+            (Is::Whole, Kind::PhysicalImage, "the whole medium"),
+            (
+                Is::Partition,
+                Kind::LogicalExport,
+                "a partition of a medium",
+            ),
+            (Is::Device, Kind::PhysicalImage, "the device that was named"),
+        ] {
+            assert_eq!(all.kind(is), kind);
+            assert!(all.told("m", is).contains(word));
+        }
         assert!(all.needs() > 2 * SIZE);
-        assert_eq!(all.kind(true), Kind::PhysicalImage);
-        assert_eq!(all.kind(false), Kind::LogicalExport);
         let rest = Range::of(SIZE, Some(1 << 20), None).unwrap();
         assert_eq!(rest.bytes, 3 << 20);
         let one = Range::of(SIZE, Some(1 << 20), Some(512)).unwrap();
-        assert_eq!((one.bytes, one.kind(true)), (512, Kind::LogicalExport));
-        assert!(one.told("m").starts_with("sectors 2048 to 2048 of"));
+        assert_eq!((one.bytes, one.kind(Is::Whole)), (512, Kind::LogicalExport));
+        assert!(one
+            .told("m", Is::Whole)
+            .starts_with("sectors 2048 to 2048 of"));
         for (size, offset, bytes, why) in [
             (0, None, None, "has 0 bytes"),
             (SIZE, Some(SIZE), None, "nothing or not enough"),

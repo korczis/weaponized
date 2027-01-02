@@ -269,7 +269,7 @@ impl Desk<'_> {
                 }
             }
             let untold = given.untold();
-            let record = |segments: Vec<_>| Acquisition {
+            let record = |segments: Vec<_>| (Acquisition {
                 form: acquisition::FORM.into(),
                 untold,
                 missing,
@@ -278,7 +278,7 @@ impl Desk<'_> {
                 run: None,
                 given,
                 segments,
-            };
+            }, None);
             let from = (asked.source.as_str(), asked.acquired.clone());
             let taken = shelf.take(&asked.case, &files, from, record, self.by(), &|| !self.waited())?;
             let of = taken.record;
@@ -341,6 +341,29 @@ impl Desk<'_> {
         Ok((self.read_with(document, place, &[], &beside)?, inputs))
     }
 
+    /// Enter that a copy was made, and give it its name after that. Until then it goes with its use, or with the next
+    /// weapon when this one is killed, so no content lies there that no case knows of.
+    pub(crate) fn hand_out(
+        &self,
+        shelf: &Cases,
+        case: &str,
+        new: Handling,
+        out: Aside,
+        name: &str,
+    ) -> Result<String, String> {
+        let gone = Handling {
+            act: Act::CopyDisposed,
+            why: "it got no name, so nothing of it was kept".into(),
+            ..new.clone()
+        };
+        let id = shelf.handle(case, new, self.by())?;
+        out.named(name).map_err(|why| {
+            let told = shelf.handle(case, gone, self.by());
+            told.err().unwrap_or(why)
+        })?;
+        Ok(id)
+    }
+
     /// Copy the content of an image that was found whole, or a file as it is, into a folder outside the case.
     pub(crate) fn working_copy(&self, asked: WorkOn) -> Result<Value, String> {
         for (name, text) in [("by", &asked.by), ("why", &asked.why)] {
@@ -401,11 +424,8 @@ impl Desk<'_> {
             };
             let whole = made.read.outcome == Outcome::Found;
             let name = format!("{}-{}-{}", case.id, from.id, chrono::Utc::now().timestamp_micros());
-            // Only what is whole gets a name. All else goes with `out`.
-            let folder = match whole {
-                true => Some(out.named(&name)?),
-                false => None,
-            };
+            // Only what is whole gets a name, once the case knows of it. All else goes with `out`.
+            let folder = whole.then(|| out.place(&name));
             let run = Run {
                 id: String::new(),
                 tool,
@@ -421,7 +441,7 @@ impl Desk<'_> {
             };
             let run = shelf.ran(&case.id, run, self.by())?;
             let mut told = Map::new();
-            if folder.is_some() {
+            if whole {
                 let new = Handling {
                     id: String::new(),
                     act: Act::Copied,
@@ -433,7 +453,7 @@ impl Desk<'_> {
                     of: None,
                     keep_days: None,
                 };
-                told.insert("id".into(), shelf.handle(&case.id, new, self.by())?.into());
+                told.insert("id".into(), self.hand_out(shelf, &case.id, new, out, &name)?.into());
             }
             told.extend([
                 ("case".into(), json!(case.id)),
@@ -478,7 +498,7 @@ mod tests {
             version: "9".into(),
             went: Went::Ended(Some(0)),
             out: out.into(),
-            err: String::new(),
+            ..Said::default()
         }
     }
 

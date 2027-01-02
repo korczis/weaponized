@@ -2037,6 +2037,11 @@
      "file": "crates/weapon/tests/taking.rs",
      "name": "a_file_is_opened_with_a_named_key_through_every_door_and_the_key_is_written_nowhere",
      "neighbours": false
+    },
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "every_other_end_is_told_apart_and_nothing_of_it_is_kept",
+     "neighbours": false
     }
    ],
    "http": [
@@ -2056,12 +2061,22 @@
      "file": "crates/weapon/tests/taking.rs",
      "name": "a_file_is_opened_with_a_named_key_through_every_door_and_the_key_is_written_nowhere",
      "neighbours": false
+    },
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "every_other_end_is_told_apart_and_nothing_of_it_is_kept",
+     "neighbours": false
     }
    ],
    "rhai": [
     {
      "file": "crates/weapon/tests/taking.rs",
      "name": "a_file_is_opened_with_a_named_key_through_every_door_and_the_key_is_written_nowhere",
+     "neighbours": false
+    },
+    {
+     "file": "crates/weapon/tests/taking.rs",
+     "name": "every_other_end_is_told_apart_and_nothing_of_it_is_kept",
      "neighbours": false
     }
    ],

@@ -49,7 +49,7 @@ fn judged(c: &mut Criterion) {
     let opened = include_str!("../tests/encrypted/openpgp.txt");
     c.bench_function("openpgp_judge_13_answers", |b| {
         b.iter(|| {
-            let seen = weapon_cases::encrypted::openpgp(opened, Some(0));
+            let seen = weapon_cases::encrypted::openpgp(opened, Some(0), false);
             weapon_cases::encrypted::judge(seen)
         })
     });
@@ -77,20 +77,23 @@ fn large(c: &mut Criterion, cases: &Cases, id: &str, root: &std::path::Path) {
     std::fs::create_dir_all(&intake).unwrap();
     std::fs::write(intake.join("disk.raw"), vec![7; 8 << 20]).unwrap();
     let folder = Folder::open(&intake).unwrap();
-    let record = |segments| Acquisition {
-        form: weapon_cases::acquisition::FORM.into(),
-        given: Given {
-            kind: Kind::HandedOver,
-            by: "bench".into(),
-            facts: Default::default(),
-            reference: None,
-        },
-        untold: Vec::new(),
-        segments,
-        missing: Vec::new(),
-        vouched_from: String::new(),
-        compared: Agrees::NotGiven,
-        run: None,
+    let record = |segments| {
+        let record = Acquisition {
+            form: weapon_cases::acquisition::FORM.into(),
+            given: Given {
+                kind: Kind::HandedOver,
+                by: "bench".into(),
+                facts: Default::default(),
+                reference: None,
+            },
+            untold: Vec::new(),
+            segments,
+            missing: Vec::new(),
+            vouched_from: String::new(),
+            compared: Agrees::NotGiven,
+            run: None,
+        };
+        (record, None)
     };
     let take = || {
         let files = [folder.file("disk.raw").unwrap()];

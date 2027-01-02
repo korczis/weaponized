@@ -318,20 +318,22 @@ weapon case acquire CASE evidence-stick --source "the client" --by "an analyst" 
     --write-protection "a hardware write blocker" --start PLAN
 ```
 
-The first line reads nothing but the size. It shows the sectors, the program, the room and the time, and the `plan`. The second line takes the image, and only
-if all of that is still the same. HTTP, MCP and Rhai show the plan too and never start it, and neither does an agent that shows a token of its own.
+The first line reads nothing but the size. It shows the sectors, the program and where it lies, the room and the time, and in `plan` the hash of all that. The second line takes the image, and only
+if all of that is still the same. HTTP, MCP and Rhai show the plan without the hash and never start it. Neither does an agent that shows a token of its own, or a command that weapon itself
+started, as `sh()` does.
 
 - `ewfacquire` reads the medium into a new folder, and weapon tells every second how much is written. Then `ewfverify` reads the image. When it finds as many bytes as were asked for and the
-  hash that was told, the case takes the image with its verification, and `weapon case copy` works at once.
+  hash that was told, the case takes the image with its verification, and `weapon case copy` works at once. A verification that was stopped is told as that, and the image is not taken.
 - Sectors that could not be read are named in `read_errors`, as the program told them. The image is then partial.
 - **How the medium was protected is your word.** weapon opens it for reading only, and an operating system may still write to it when it is mounted. Use a write blocker.
 - weapon takes no higher right. When your account may not read the device, the answer is `denied`. Give it the right to read this one device; do not run weapon as root.
-- Ctrl-C stops it. Nothing of it becomes an image, what was written is deleted, and the case says that it was tried. An acquisition is not resumed, because its parts would come from two moments.
-- `--offset` and `--bytes` read a part, in multiples of 512. A part, or a file instead of a device, is a `logical_export`, and `--consistency` has to say whether it changed meanwhile.
+- Ctrl-C stops it, and so does a terminal that closes, unless you started weapon with `nohup`. Nothing of it becomes an image, what was written is deleted, and the case says that it was tried. An acquisition is not resumed, because its parts would come from two moments.
+- `--offset` and `--bytes` read a part, in multiples of 512. A part, a partition such as `/dev/sdb1`, or a file instead of a device is a `logical_export`, and `--consistency` has to say whether it changed meanwhile.
+- On macOS weapon cannot always tell whether a device is a whole medium. Then the plan and the record say "the device that was named".
 - It needs room for twice the size and a little more. The plan says how much, and after which time the program is stopped.
 - **weapon cannot tell a person from a program in a shell.** A program under your account that shows no token can start what you can.
-- **A medium exchanged for another one of the same size is not noticed** between the plan and the start. Look which one is connected before you start.
-- When weapon itself is killed, what was written stays in a hidden folder beside the log until weapon next opens the cases. Then it is deleted.
+- **A medium exchanged for another one of the same size is not noticed** between the plan and the start. Look which one is connected before you start. Nor is another program of the same version at the same place.
+- When weapon itself is killed, what was written stays in a hidden folder beside the log until weapon next opens the cases. Then it is deleted. On a file system that knows no locks it stays.
 
 Why, and what this does not notice, stands in [ADR 0032](adr/0032-a-medium-is-read-by-a-person-and-a-key-is-only-used.md).
 
@@ -351,6 +353,8 @@ ARCHIVE_KEY="$(security find-generic-password -s SERVICE -w)" weapon case decryp
     --key archive --by "an analyst" --right "The owner gave us the key and consented in writing"
 ```
 
+Write the name of the key and never the key itself. A name that is not in the configuration is neither repeated nor logged.
+
 The key goes to `gpg` or `qpdf` on its standard input. It stands in no argument, file, log or answer, and the case keeps its name only. The content is a working copy: it lies outside the case, and
 the original stays encrypted. `--right` is kept as your word. The answer says in `state` how it ended:
 
@@ -360,7 +364,8 @@ the original stays encrypted. `--right` is kept as your word. The answer says in
 | `wrong_key` | The key does not open it, or the beginning of the file was changed. No other key is tried. |
 | `no_key` | The variable of this key was not set when weapon started. |
 | `changed` | It is not what was encrypted, or a part is missing. `gpg` notices that at the end, so what it wrote is deleted. |
-| `unreadable` | It is cut or damaged, or an old message without a check against changes. What `qpdf` would have to mend is not kept either. |
+| `unreadable` | It is cut or damaged, or an old message without a check against changes. What `qpdf` would have to mend is not kept either. Also when `gpg` said more than weapon reads of it. |
+| `limit_exceeded` | The content is larger than `most_opened` of the configuration allows. Nothing was kept. |
 | `not_encrypted`, `public_key`, `not_known` | It needs no key, it needs a private key, which weapon does not use, or it is another format. |
 
 Without the program the outcome is `dependency_missing`. Install them with `brew install libewf gnupg qpdf`, or with `apt-get install ewf-tools gnupg qpdf`.

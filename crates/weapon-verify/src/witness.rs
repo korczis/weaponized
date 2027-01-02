@@ -8,9 +8,10 @@ use std::fs::{DirBuilder, OpenOptions};
 use std::io::{Read, Write};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use crate::statement::{Statement, NAMESPACE};
+use crate::{keygen, PASSED};
 
 /// How the signature begins, which stands behind the statement in an answer.
 pub const SIGNATURE: &str = "-----BEGIN SSH SIGNATURE-----";
@@ -85,15 +86,16 @@ impl Witness<'_> {
     /// `ssh-keygen` signs what it reads when it gets no file.
     fn signature(&self, words: &str) -> Result<String, String> {
         let failed = |e| format!("ssh-keygen: {e}");
-        let mut asked = Command::new("ssh-keygen");
-        asked
-            .args(["-q", "-Y", "sign", "-n", NAMESPACE, "-f"])
-            .arg(self.key);
-        asked
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        let mut asked = asked.spawn().map_err(failed)?;
+        let started = keygen(&PASSED).and_then(|mut asked| {
+            asked
+                .args(["-q", "-Y", "sign", "-n", NAMESPACE, "-f"])
+                .arg(self.key)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+        });
+        let mut asked = started.map_err(failed)?;
         let _ = asked
             .stdin
             .take()

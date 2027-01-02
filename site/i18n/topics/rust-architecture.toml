@@ -7,10 +7,10 @@ keywords = { en = "modularity, information hiding, visibility, side effects, uns
 
 [abstract]
 en = '''
-Whoever reviews a security tool wants to know first where it acts. weapon is divided into a library that knows nothing of HTTP, MCP or a terminal, thin surfaces over it, and a few crates with one task each. This paper asks whether that division tells a reviewer where a process starts, where a connection opens and where unchecked code stands. It does not. Any crate may call the standard library, and no wall between crates stops it. We read the places from the source and find ten files that start a process, more than an earlier version of this page named. What does hold is narrower: a type that only a check can make, a function that other crates cannot name, and a count that is taken again with the other experiments. We say what each of the three refuses and what it lets through.
+Whoever reviews a security tool wants to know first where it acts. weapon is divided into a library that knows nothing of HTTP, MCP or a terminal, thin surfaces over it, and a few crates with one task each. This paper asks whether that division tells a reviewer where a process starts, where a connection opens and where unchecked code stands. It does not. Any crate may call the standard library, and no wall between crates stops it. We read the places from the source and find nine files that start a process, more than an earlier version of this page named. What does hold is narrower: a type that only a check can make, a function that other crates cannot name, and a count that is taken again with the other experiments. We say what each of the three refuses and what it lets through.
 '''
 cs = '''
-Kdo kontroluje bezpečnostní nástroj, chce nejdřív vědět, kde nástroj jedná. weapon se dělí na knihovnu, která neví nic o HTTP, MCP ani terminálu, na tenká rozhraní nad ní a na pár částí, z nichž každá má jeden úkol. Text se ptá, jestli toto rozdělení kontrolujícímu řekne, kde vzniká proces, kde se otevírá spojení a kde stojí nekontrolovaný kód. Neřekne. Standardní knihovnu smí volat kterákoli část a žádná zeď mezi nimi tomu nebrání. Místa čteme ze zdrojového kódu a nacházíme deset souborů, které spouštějí proces, víc, než uváděla dřívější podoba této stránky. Co opravdu drží, je užší: typ, který umí vyrobit jen kontrola, funkce, kterou ostatní části nemohou pojmenovat, a soupis, který se pořizuje znovu s ostatními experimenty. Říkáme, co z toho co odmítne a co propustí.
+Kdo kontroluje bezpečnostní nástroj, chce nejdřív vědět, kde nástroj jedná. weapon se dělí na knihovnu, která neví nic o HTTP, MCP ani terminálu, na tenká rozhraní nad ní a na pár částí, z nichž každá má jeden úkol. Text se ptá, jestli toto rozdělení kontrolujícímu řekne, kde vzniká proces, kde se otevírá spojení a kde stojí nekontrolovaný kód. Neřekne. Standardní knihovnu smí volat kterákoli část a žádná zeď mezi nimi tomu nebrání. Místa čteme ze zdrojového kódu a nacházíme devět souborů, které spouštějí proces, víc, než uváděla dřívější podoba této stránky. Co opravdu drží, je užší: typ, který umí vyrobit jen kontrola, funkce, kterou ostatní části nemohou pojmenovat, a soupis, který se pořizuje znovu s ostatními experimenty. Říkáme, co z toho co odmítne a co propustí.
 '''
 
 [question]
@@ -173,7 +173,7 @@ To repeat the reading, run this in a checkout. It builds nothing:
 node docs/experiments/effect-places/run.mjs
 ```
 
-[tab:effects] lists the files it finds, with what each one starts. Ten files in four crates is a good deal more than "a few places". They fall into three groups. Two rows start what was found or asked for and therefore stand behind the gates. Three start weapon itself or a tool of the system. The others start one named helper for one task.
+[tab:effects] lists the files it finds, with what each one starts. Nine files in four crates is a good deal more than "a few places". They fall into three groups. Two rows start what was found or asked for and therefore stand behind the gates. Three start weapon itself or a tool of the system. The others start one named helper for one task.
 
 Connections are fewer. Calls to joined servers, such as those of [`scan`](op:scan), are judged in `remote` and leave from `transport`, and the command line opens the address on which the server listens. The only `unsafe` block of the workspace [opens native plugins](topic:native-plugins).
 
@@ -186,7 +186,7 @@ Kdo chce čtení zopakovat, spustí v pracovní kopii tohle. Nic se nepřeklád�
 node docs/experiments/effect-places/run.mjs
 ```
 
-[tab:effects] uvádí nalezené soubory i s tím, co který spouští. Deset souborů ve čtyřech částech je o dost víc než „pár míst“. Tvoří tři skupiny. Dva řádky spouštějí to, co se našlo nebo o co někdo požádal, a stojí proto za branami. Tři spouštějí sám weapon nebo nástroj systému. Ostatní spouštějí jednoho určeného pomocníka pro jeden úkol.
+[tab:effects] uvádí nalezené soubory i s tím, co který spouští. Devět souborů ve čtyřech částech je o dost víc než „pár míst“. Tvoří tři skupiny. Dva řádky spouštějí to, co se našlo nebo o co někdo požádal, a stojí proto za branami. Tři spouštějí sám weapon nebo nástroj systému. Ostatní spouštějí jednoho určeného pomocníka pro jeden úkol.
 
 Spojení je méně. Volání na připojené servery, například ta z operace [`scan`](op:scan), posuzuje `remote` a odesílá `transport` a adresu, na které server naslouchá, otevírá příkazová řádka. Jediný blok `unsafe` v celém workspace [otevírá nativní pluginy](topic:native-plugins).
 
@@ -203,8 +203,8 @@ en = '''
 | `weapon-core/program.rs` | the program of a [joined server](topic:mcp-federation), and a watcher that ends it | the configuration names it |
 | `weapon-core/evidence.rs` | a program that reaches a witness of a case | the configuration names it |
 | `weapon-flow/document.rs` | a reader of documents for a case | the limits of a lookup |
-| `weapon-verify/lib.rs`, `weapon-verify/witness.rs` | `ssh-keygen`, which checks and signs | a fixed name |
-| `weapon-flow/server.rs`, `weapon/main.rs` | weapon itself, as keeper or guard of a run | the same binary, which judges again |
+| `weapon-verify/lib.rs` | `ssh-keygen`, which checks and signs | a fixed name |
+| `weapon-flow/server.rs`, `weapon/main.rs` | weapon itself, as keeper or guard of a run; `/bin/sh` once, which tells whether weapon outlives its terminal | the same binary, which judges again; a fixed path |
 | `weapon-flow/turn.rs` | `/bin/ps`, which tells whose a process is | a fixed path |
 '''
 cs = '''
@@ -215,8 +215,8 @@ cs = '''
 | `weapon-core/program.rs` | program [připojeného serveru](topic:mcp-federation) a hlídače, který ho ukončí | jmenuje ho konfigurace |
 | `weapon-core/evidence.rs` | program, který se dovolá svědka případu | jmenuje ho konfigurace |
 | `weapon-flow/document.rs` | čtečku dokumentů pro případ | omezení dotazů |
-| `weapon-verify/lib.rs`, `weapon-verify/witness.rs` | `ssh-keygen`, který ověřuje a podepisuje | pevné jméno |
-| `weapon-flow/server.rs`, `weapon/main.rs` | sám weapon jako správce nebo hlídač běhu | tentýž program, který posuzuje znovu |
+| `weapon-verify/lib.rs` | `ssh-keygen`, který ověřuje a podepisuje | pevné jméno |
+| `weapon-flow/server.rs`, `weapon/main.rs` | sám weapon jako správce nebo hlídač běhu; jednou `/bin/sh`, který řekne, zda weapon přežije zavření terminálu | tentýž program, který posuzuje znovu; pevná cesta |
 | `weapon-flow/turn.rs` | `/bin/ps`, který řekne, čí je proces | pevná cesta |
 '''
 
@@ -250,7 +250,7 @@ en = '''
 | No capability beside the registry | a function that other crates cannot name | a process started with the standard library |
 | No circle between crates | Cargo | nothing |
 | `unsafe` code in one file | a lint of the compiler in every crate | a change of the lint, which [a test reads](test:weapon/rules::unsafe_code_is_refused_by_the_compiler_outside_one_file) |
-| Processes start only in the ten files | the experiment | ways it does not look for |
+| Processes start only in the nine files | the experiment | ways it does not look for |
 | The core knows no surface | its dependencies and a reader | a surface's idea written into the core |
 '''
 cs = '''
@@ -261,7 +261,7 @@ cs = '''
 | Žádná schopnost mimo registr | funkce, kterou ostatní části nemohou pojmenovat | proces spuštěný standardní knihovnou |
 | Žádný kruh mezi částmi | Cargo | nic |
 | Kód `unsafe` v jednom souboru | nastavení překladače v každé části | změna toho nastavení, které [čte test](test:weapon/rules::unsafe_code_is_refused_by_the_compiler_outside_one_file) |
-| Procesy vznikají jen v těch deseti souborech | experiment | způsoby, které nehledá |
+| Procesy vznikají jen v těch devíti souborech | experiment | způsoby, které nehledá |
 | Jádro nezná rozhraní | jeho závislosti a čtenář | představa rozhraní zapsaná do jádra |
 '''
 
@@ -307,8 +307,8 @@ cs = '''
 
 [outcome]
 en = '''
-No. The crates show who knows whom, and a reviewer needs to know who acts. For that, read the ten files of [tab:effects] and run the script again on the revision in front of you. Trust the types for what they refuse, and treat every other sentence about the architecture, those on this page included, as true on the day it was checked.
+No. The crates show who knows whom, and a reviewer needs to know who acts. For that, read the nine files of [tab:effects] and run the script again on the revision in front of you. Trust the types for what they refuse, and treat every other sentence about the architecture, those on this page included, as true on the day it was checked.
 '''
 cs = '''
-Ne. Rozdělení ukazuje, kdo zná koho, kdežto kontrolující potřebuje vědět, kdo jedná. K tomu si přečtěte deset souborů z [tab:effects] a skript spusťte znovu nad revizí, kterou máte před sebou. Typům věřte v tom, co odmítají, a každou jinou větu o architektuře, i ty na této stránce, berte jako pravdivou ke dni, kdy ji někdo ověřil.
+Ne. Rozdělení ukazuje, kdo zná koho, kdežto kontrolující potřebuje vědět, kdo jedná. K tomu si přečtěte devět souborů z [tab:effects] a skript spusťte znovu nad revizí, kterou máte před sebou. Typům věřte v tom, co odmítají, a každou jinou větu o architektuře, i ty na této stránce, berte jako pravdivou ke dni, kdy ji někdo ověřil.
 '''

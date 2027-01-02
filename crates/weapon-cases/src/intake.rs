@@ -1,19 +1,19 @@
 //! Files that are too large to be held: an image or a recording is copied into a case, and out of it, piece by
 //! piece while it is hashed. Under its name stands only what was written whole.
 
+use std::collections::hash_map::RandomState;
 use std::fs::{DirBuilder, File, OpenOptions};
+use std::hash::BuildHasher;
 use std::io::{self, ErrorKind, Read, Write};
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 
-use rustix::fs::{Mode, OFlags};
-use rustix::process::{test_kill_process, Pid};
+use rustix::fs::{flock, FlockOperation, Mode, OFlags};
 use sha2::{Digest, Sha256};
 
 use crate::acquisition::{Acquisition, Segment, MEDIA};
-use crate::case::{Artifact, Case, Entry};
+use crate::case::{Artifact, Case, Entry, Run};
 use crate::journal::Journal;
 use crate::store::{now, put, Cases};
 use crate::who::By;
@@ -141,6 +141,8 @@ pub struct Poured {
     to: File,
     sha: Sha256,
     bytes: u64,
+    /// The most bytes that are kept.
+    most: u64,
     looked: u64,
     folder: PathBuf,
 }
@@ -157,6 +159,7 @@ impl Poured {
             to,
             sha: Sha256::new(),
             bytes: 0,
+            most: u64::MAX,
             looked: 0,
             folder: path.parent().unwrap_or(path).into(),
         })
@@ -168,6 +171,10 @@ impl Poured {
             room(LOOK, free(&self.folder)?).map_err(io::Error::other)?;
         }
         self.bytes += piece.len() as u64;
+        if self.bytes > self.most {
+            let why = format!("it is larger than the {} bytes that may be kept", self.most);
+            return Err(io::Error::other(why));
+        }
         self.sha.update(piece);
         self.to.write_all(piece)
     }
@@ -211,6 +218,12 @@ impl Raw {
         Ok(Self { to, last, words })
     }
 
+    /// Keep no more than that. A small file can hold a content that fills any disk.
+    pub fn at_most(mut self, most: u64) -> Self {
+        self.to.most = most;
+        self
+    }
+
     /// The hash and the length of the content. Whether that is all of it, only the hash can tell.
     pub fn end(mut self) -> io::Result<(String, u64)> {
         if self.last != self.words.as_bytes() {
@@ -234,39 +247,43 @@ impl Write for Raw {
     }
 }
 
+/// What a hidden folder is called until it gets a name. Two weapons that share a folder can have the same number of
+/// a process, so the name is random.
+const HIDDEN: &str = ".take-";
+
 fn unnamed() -> String {
-    static MADE: AtomicU64 = AtomicU64::new(0);
-    let n = MADE.fetch_add(1, Ordering::Relaxed);
-    format!(".{}-take{n}", std::process::id())
+    format!("{HIDDEN}{:016x}", RandomState::new().hash_one(0))
 }
 
-/// Delete what a weapon that is gone left without a name.
-pub fn sweep(folder: &Path) {
-    let all = std::fs::read_dir(folder).into_iter().flatten().flatten();
-    for left in all {
-        let name = left.file_name().into_string().unwrap_or_default();
-        let by = name.strip_prefix('.').and_then(|n| n.split_once("-take"));
-        let by = by.and_then(|(pid, _)| Pid::from_raw(pid.parse().ok()?));
-        if by.is_some_and(|pid| test_kill_process(pid) == Err(rustix::io::Errno::SRCH)) {
-            let path = left.path();
-            let _ = std::fs::remove_file(&path).or_else(|_| std::fs::remove_dir_all(&path));
+/// Hold a folder until it is closed, or until this process ends, however it ends. None when somebody else holds it,
+/// and where the file system knows no such lock.
+fn held(folder: &Path, how: FlockOperation) -> Option<OwnedFd> {
+    let open = OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::RDONLY;
+    let folder = rustix::fs::open(folder, open, Mode::empty()).ok()?;
+    flock(&folder, how).ok().map(|()| folder)
+}
+
+/// Delete what a weapon that is gone left without a name. What somebody still holds stays, and so does everything
+/// where nothing can be held.
+pub fn sweep(root: &Path) {
+    // Whoever makes a folder holds the root until it holds the folder.
+    let Some(_root) = held(root, FlockOperation::LockExclusive) else {
+        return;
+    };
+    let all = std::fs::read_dir(root).into_iter().flatten().flatten();
+    for left in all.filter(|e| e.file_name().to_string_lossy().starts_with(HIDDEN)) {
+        if held(&left.path(), FlockOperation::NonBlockingLockExclusive).is_some() {
+            let _ = std::fs::remove_dir_all(left.path());
         }
     }
 }
 
-/// Files without a name that go with their use.
-struct Hidden(Vec<PathBuf>);
-
-impl Drop for Hidden {
-    fn drop(&mut self) {
-        for path in &self.0 {
-            let _ = std::fs::remove_file(path);
-        }
-    }
+/// A folder of this user alone. It goes with its use, unless it gets a name. When weapon is killed, the next
+/// [`sweep`] deletes it.
+pub struct Aside {
+    path: PathBuf,
+    _held: Option<OwnedFd>,
 }
-
-/// A folder of this user alone. It goes with its use, unless it gets a name.
-pub struct Aside(PathBuf);
 
 impl Aside {
     pub fn new(root: &Path) -> Result<Self, String> {
@@ -277,28 +294,36 @@ impl Aside {
             _ => sweep(root),
         }
         let path = root.join(unnamed());
-        folder(&path).map_err(because(what))?;
+        let _root = held(root, FlockOperation::LockExclusive);
         // A program tells where a file lies without links.
-        path.canonicalize().map(Self).map_err(because(what))
+        let made = folder(&path).and_then(|()| path.canonicalize());
+        let path = made.map_err(because(what))?;
+        let _held = held(&path, FlockOperation::NonBlockingLockExclusive);
+        Ok(Self { path, _held })
     }
 
     pub fn path(&self) -> &Path {
-        &self.0
+        &self.path
+    }
+
+    /// Where it will lie under this name.
+    pub fn place(&self, name: &str) -> PathBuf {
+        self.path.with_file_name(name)
     }
 
     pub fn named(mut self, name: &str) -> Result<PathBuf, String> {
-        let to = self.0.with_file_name(name);
-        std::fs::rename(&self.0, &to).map_err(because("the copy got no name"))?;
+        let to = self.place(name);
+        std::fs::rename(&self.path, &to).map_err(because("the copy got no name"))?;
         // Nothing lies at the old place, so nothing is deleted.
-        self.0 = PathBuf::new();
+        self.path = PathBuf::new();
         Ok(to)
     }
 }
 
 impl Drop for Aside {
     fn drop(&mut self) {
-        if !self.0.as_os_str().is_empty() {
-            let _ = std::fs::remove_dir_all(&self.0);
+        if !self.path.as_os_str().is_empty() {
+            let _ = std::fs::remove_dir_all(&self.path);
         }
     }
 }
@@ -313,19 +338,21 @@ pub struct Taken {
 impl Cases {
     /// Copy files into a case and then the record that makes one acquisition of them. The record comes last: files
     /// without it are never told as an image.
+    ///
+    /// A run that made the files is entered between them and the record, when all that needs room is on the disk. So
+    /// a journal tells no run with an image that it does not hold.
     pub fn take<'a>(
         &self,
         id: &str,
         files: &[Found],
         from: (&str, Option<String>),
-        record: impl FnOnce(Vec<Segment>) -> Acquisition,
+        record: impl FnOnce(Vec<Segment>) -> (Acquisition, Option<Run>),
         caller: impl Into<By<'a>>,
         stop: Stop,
     ) -> Result<Taken, String> {
         let (source, acquired) = from;
         let caller = caller.into();
         let objects = self.folder(id)?.join("objects");
-        sweep(&objects);
         let needs: u64 = files.iter().map(|f| f.bytes).sum();
         if needs > MOST_TAKEN {
             return Err(format!(
@@ -333,11 +360,10 @@ impl Cases {
             ));
         }
         room(needs, free(&objects).map_err(because("the free space"))?)?;
-        let mut hidden = Hidden(Vec::new());
+        let hidden = Aside::new(self.root())?;
         let mut copied = Vec::new();
-        for found in files {
-            let path = objects.join(unnamed());
-            hidden.0.push(path.clone());
+        for (n, found) in files.iter().enumerate() {
+            let path = hidden.path().join(n.to_string());
             let copy = || -> io::Result<String> {
                 let mut to = Poured::new(&path)?;
                 to.all(&found.file, stop)?;
@@ -345,7 +371,8 @@ impl Cases {
                 Ok(to.end()?.0)
             };
             let what = format!("`{}` was not taken over", found.name);
-            copied.push((path.clone(), copy().map_err(because(&what))?));
+            let sha256 = copy().map_err(because(&what))?;
+            copied.push((path, sha256));
         }
         let mut journal = self.journal(id)?;
         let mut case = Case::of(id, &journal.lines, &journal.head);
@@ -373,13 +400,18 @@ impl Cases {
                 bytes: found.bytes,
             });
         }
-        let record = record(segments);
+        let (mut record, run) = record(segments);
+        let run = run.map(|run| case.run_to_add(run)).transpose()?;
+        record.run = run.as_ref().map(|run| run.id.clone());
         let text = serde_json::to_string_pretty(&record).expect("a record holds only texts") + "\n";
         let mut new = new(&format!("{}.acquisition.json", files[0].name), MEDIA);
         (new.sha256, new.bytes) = (crate::journal::hash(text.as_bytes()), text.len() as u64);
         let sha256 = new.sha256.clone();
-        let keep = || put(&objects, &sha256, text.as_bytes());
-        let id = enter(&mut journal, &mut case, new, caller, keep)?;
+        put(&objects, &sha256, text.as_bytes()).map_err(because("the record was not written"))?;
+        if let Some(run) = run {
+            journal.append(now(), caller, Entry::Run(run))?;
+        }
+        let id = enter(&mut journal, &mut case, new, caller, || Ok(()))?;
         Ok(Taken { id, sha256, record })
     }
 

@@ -374,13 +374,13 @@
       },
     };
 
-    /** What an acquisition would read, and the command with which a person starts it. */
-    function planned({ plan, limits, range, command, version, needs, free, seconds, ...asked }) {
+    /** What an acquisition would read, and the command that shows a person the plan with its hash. */
+    function planned({ limits, range, command, version, needs, free, seconds, ...asked }) {
       const quoted = (text) => `'${String(text).replaceAll("'", "'\\''")}'`;
       const flags = ['source', 'by', 'write_protection', 'consistency', 'offset', 'bytes'].filter((name) => asked[name] !== null);
-      const start = ['weapon case acquire', asked.case, quoted(asked.medium), ...flags.map((name) => `--${name.replace('_', '-')} ${quoted(asked[name])}`), `--start ${plan}`].join(' ');
-      return make('section', { className: 'panel grid min-w-0 gap-3 p-4', data: { planned: String(Boolean(plan)) } }, under(words.planned),
-        ...(plan ? [long(range, `${command} (${version})`), note(say(words.planned_room, { needs: number(needs), free: number(free) }), 'room'), note(say(words.planned_limit, { n: number(seconds) }), 'limit'), long(words.planned_start, start)] : [note(limits, 'limits')]));
+      const start = ['weapon case acquire', asked.case, quoted(asked.medium), ...flags.map((name) => `--${name.replace('_', '-')} ${quoted(asked[name])}`)].join(' ');
+      return make('section', { className: 'panel grid min-w-0 gap-3 p-4', data: { planned: String(Boolean(range)) } }, under(words.planned),
+        ...(range ? [long(range, `${command} (${version})`), note(say(words.planned_room, { needs: number(needs), free: number(free) }), 'room'), note(say(words.planned_limit, { n: number(seconds) }), 'limit'), long(words.planned_start, start)] : [note(limits, 'limits')]));
     }
     /** What witnesses answered, and the export as its recipient finds it: three results, each by itself. */
     function sealed({ witnesses, folder, head, verified }) {

@@ -1,4 +1,4 @@
-<!-- of: 94efca0e -->
+<!-- of: db60d80e -->
 # Případy: od podkladů ke zprávě
 
 *[English](cases.md)*
@@ -314,20 +314,22 @@ weapon case acquire CASE evidence-stick --source "the client" --by "an analyst" 
     --write-protection "a hardware write blocker" --start PLAN
 ```
 
-První příkaz zjistí jen velikost média. Ukáže sektory, program, potřebné místo a čas a k tomu `plan`. Druhý obraz pořídí, ale jen když
-se od té doby nic z toho nezměnilo. HTTP, MCP i Rhai plán ukážou také, nikdy ho ale nespustí, a nespustí ho ani agent, který se prokáže vlastním tokenem.
+První příkaz zjistí jen velikost média. Ukáže sektory, program a kde leží, potřebné místo a čas a v `plan` otisk toho všeho. Druhý obraz pořídí, ale jen když
+se od té doby nic z toho nezměnilo. HTTP, MCP i Rhai plán ukážou bez otisku a nikdy ho nespustí. Nespustí ho ani agent, který se prokáže vlastním tokenem, ani příkaz, který spustil sám weapon,
+třeba přes `sh()`.
 
 - `ewfacquire` čte médium do nové složky a weapon každou sekundu hlásí, kolik je zapsáno. Obraz pak přečte `ewfverify`. Když v něm najde tolik bajtů, kolik se mělo číst, a stejný
-  hash, případ obraz převezme i s ověřením a `weapon case copy` funguje hned.
+  hash, případ obraz převezme i s ověřením a `weapon case copy` funguje hned. Když ověření někdo zastaví, odpověď řekne právě to a případ obraz nepřevezme.
 - Sektory, které přečíst nešly, jmenuje `read_errors` tak, jak je ohlásil program. Obraz je pak neúplný.
 - **Jak bylo médium chráněné, říkáte vy.** weapon ho otevírá jen pro čtení, ale připojené médium může měnit i operační systém. Použijte blokátor zápisu.
 - Vyšší oprávnění si weapon nebere. Když váš účet zařízení číst nesmí, odpověď je `denied`. Dejte mu právo číst toto jediné zařízení a nespouštějte weapon jako root.
-- Ctrl-C čtení zastaví. Obraz z něj nevznikne, zapsané se smaže a v případu zůstane, že se o to někdo pokusil. Navázat se nedá, protože by části pocházely ze dvou okamžiků.
-- `--offset` a `--bytes` přečtou jen část, vždy v násobcích 512. Část média nebo soubor místo zařízení je `logical_export` a `--consistency` musí říct, zda se mezitím měnil.
+- Čtení zastaví Ctrl-C i zavřený terminál, pokud jste weapon nespustili přes `nohup`. Obraz z něj nevznikne, zapsané se smaže a v případu zůstane, že se o to někdo pokusil. Navázat se nedá, protože by části pocházely ze dvou okamžiků.
+- `--offset` a `--bytes` přečtou jen část, vždy v násobcích 512. Část média, oddíl jako `/dev/sdb1` nebo soubor místo zařízení je `logical_export` a `--consistency` musí říct, zda se mezitím měnil.
+- Na macOS weapon ne vždy pozná, zda je zařízení celé médium. Plán i záznam pak říkají „the device that was named“, tedy zařízení, které někdo pojmenoval.
 - Potřebuje místo na dvojnásobek velikosti a ještě trochu navíc. Kolik to je a po jaké době se program zastaví, říká plán.
 - **Člověka od programu v shellu weapon nerozezná.** Program, který běží pod vaším účtem a neprokáže se tokenem, může spustit totéž co vy.
-- **Výměnu média za jiné stejně velké weapon nepozná**, když k ní dojde mezi plánem a spuštěním. Než čtení spustíte, podívejte se, které médium je připojené.
-- Když někdo ukončí násilím sám weapon, zůstane zapsané ve skryté složce vedle logu, dokud weapon případy znovu neotevře. Pak ji smaže.
+- **Výměnu média za jiné stejně velké weapon nepozná**, když k ní dojde mezi plánem a spuštěním. Než čtení spustíte, podívejte se, které médium je připojené. Nepozná ani jiný program stejné verze na stejném místě.
+- Když někdo ukončí násilím sám weapon, zůstane zapsané ve skryté složce vedle logu, dokud weapon případy znovu neotevře. Pak ji smaže. Na souborovém systému bez zámků tam zůstane.
 
 Proč to tak je a co to nepozná, stojí v [ADR 0032](adr/0032-a-medium-is-read-by-a-person-and-a-key-is-only-used.md).
 
@@ -347,6 +349,8 @@ ARCHIVE_KEY="$(security find-generic-password -s SERVICE -w)" weapon case decryp
     --key archive --by "an analyst" --right "The owner gave us the key and consented in writing"
 ```
 
+Pište jméno klíče, nikdy samotný klíč. Jméno, které v konfiguraci není, weapon neopakuje a do logu ho nezapíše.
+
 Klíč dostane `gpg` nebo `qpdf` na standardní vstup. Není v žádném argumentu, souboru, logu ani odpovědi a případ si uloží jen jeho jméno. Obsah je pracovní kopie: leží mimo případ
 a originál zůstává zašifrovaný. `--right` se uloží jako vaše tvrzení. Jak to dopadlo, říká `state`:
 
@@ -356,7 +360,8 @@ a originál zůstává zašifrovaný. `--right` se uloží jako vaše tvrzení. 
 | `wrong_key` | Klíč soubor neotevře, nebo někdo změnil jeho začátek. Jiný klíč se nezkouší. |
 | `no_key` | Proměnná s tímto klíčem nebyla při spuštění weaponu nastavená. |
 | `changed` | Není to, co se zašifrovalo, nebo část chybí. `gpg` to pozná až na konci, proto se zapsané smaže. |
-| `unreadable` | Soubor je useknutý, poškozený, nebo je to stará zpráva bez kontroly změn. Nezůstane ani to, co by `qpdf` musel opravit. |
+| `unreadable` | Soubor je useknutý, poškozený, nebo je to stará zpráva bez kontroly změn. Nezůstane ani to, co by `qpdf` musel opravit. Platí to i tehdy, když `gpg` řekl víc, než z něj weapon čte. |
+| `limit_exceeded` | Obsah je větší, než dovoluje `most_opened` v konfiguraci. Nic z něj nezůstalo. |
 | `not_encrypted`, `public_key`, `not_known` | Klíč nepotřebuje, potřebuje soukromý klíč, se kterým weapon nepracuje, nebo jde o jiný formát. |
 
 Když program chybí, výsledek je `dependency_missing`. Nainstaluje je `brew install libewf gnupg qpdf` nebo `apt-get install ewf-tools gnupg qpdf`.

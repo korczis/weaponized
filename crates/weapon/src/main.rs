@@ -420,8 +420,7 @@ fn arsenal(
         let exit = weapon_flow::guard(cleared, turn(Turn::guard)?).map_err(anyhow::Error::msg)?;
         std::process::exit(exit);
     }
-    let mut guard = std::process::Command::new(std::env::current_exe()?);
-    guard.arg("--guarded").args(std::env::args_os().skip(1));
+    let guard = guard_of(cfg)?;
     // Judged here too, so that a refusal is told before a turn is taken or a job is made. The guard
     // does not take this word for it.
     if let Some(keeping) = kept.filter(|k| !k.waits) {
@@ -573,13 +572,15 @@ fn answer(cfg: &Config, name: &str, input: serde_json::Value) -> anyhow::Result<
         let whole = of.max(1);
         eprintln!("{done} bytes written of at most {of}, about {} %; an image is smaller where it compresses", done.saturating_mul(100) / whole);
     };
+    // What weapon started for somebody else is no person, though it stands at a command line too.
+    let person = std::env::var_os(weapon_core::capability::CHILD).is_none();
     let desk = Desk {
         cfg,
         audit,
         caller,
         gone,
         until: None,
-        hand: Some(&tell),
+        hand: person.then_some(&tell),
     };
     let run = || desk.run(name, input);
     let answer = tokio::task::block_in_place(run).map_err(|why| with_file(cfg, why));
@@ -687,6 +688,16 @@ fn keeping(text: &str) -> Result<Keeping, serde_json::Error> {
     serde_json::from_str(text)
 }
 
+/// weapon once more with the same words, as the guard of what they start. It opens nothing, so it gets no key.
+fn guard_of(cfg: &Config) -> std::io::Result<std::process::Command> {
+    let mut guard = std::process::Command::new(std::env::current_exe()?);
+    guard.arg("--guarded").args(std::env::args_os().skip(1));
+    for key in &cfg.keys {
+        guard.env_remove(&key.env);
+    }
+    Ok(guard)
+}
+
 /// Every active program of the arsenal is a server that a `[[federation]]` entry may name.
 fn add_locals(cfg: &mut Config, cli: &Cli) -> anyhow::Result<()> {
     let mut args = Vec::new();
@@ -695,10 +706,12 @@ fn add_locals(cfg: &mut Config, cli: &Cli) -> anyhow::Result<()> {
             args.extend([name.into(), std::path::absolute(path)?.into_os_string()]);
         }
     }
+    let keys: Vec<_> = cfg.keys.iter().map(|k| k.env.clone()).collect();
+    let passed = std::env::vars_os().filter(|(name, _)| keys.iter().all(|key| *name != **key));
     let again = Again {
         program: std::env::current_exe()?,
         args,
-        vars: std::env::vars_os().collect(),
+        vars: passed.collect(),
         counted: Arc::default(),
     };
     let run = again.clone();
@@ -793,11 +806,22 @@ async fn main() -> anyhow::Result<()> {
     done
 }
 
-/// A signal is taken as the word that nobody waits any more. One that cannot be heard ends weapon as it always does.
+/// Whether weapon was told, as by `nohup`, to stay when its terminal closes. What ignores a signal hands that on to what
+/// it starts, and a shell cannot change it.
+#[cfg(unix)]
+fn stays() -> bool {
+    let mut asked = std::process::Command::new("/bin/sh");
+    asked.env_clear().args(["-c", "kill -HUP $$; exit 3"]);
+    asked.status().is_ok_and(|end| end.code() == Some(3))
+}
+
+/// A signal is taken as the word that nobody waits any more, and so is a terminal that closes. One that cannot be heard
+/// ends weapon as it always does.
 #[cfg(unix)]
 fn stop_when_told(gone: &Arc<AtomicBool>) {
     use tokio::signal::unix::{signal, SignalKind};
-    let kinds = [SignalKind::interrupt(), SignalKind::terminate()];
+    let mut kinds = vec![SignalKind::interrupt(), SignalKind::terminate()];
+    kinds.extend((!stays()).then(SignalKind::hangup));
     for mut told in kinds.into_iter().filter_map(|kind| signal(kind).ok()) {
         let gone = gone.clone();
         tokio::spawn(async move {
@@ -995,8 +1019,7 @@ async fn work(cli: Cli, cfg: Config) -> anyhow::Result<()> {
             plan,
         } => {
             if let Some(keeping) = &cli.kept {
-                let mut guard = std::process::Command::new(std::env::current_exe()?);
-                guard.arg("--guarded").args(std::env::args_os().skip(1));
+                let guard = guard_of(&cfg)?;
                 let keep = || match cli.guarded {
                     true => {
                         weapon_flow::flow::guard(&cfg, keeping, std::io::stdin(), std::io::stdout())

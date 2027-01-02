@@ -153,7 +153,7 @@ mod tests {
             version: "9".into(),
             went: went.clone(),
             out: asked.bytes.to_vec(),
-            err: String::new(),
+            ..Said::default()
         }));
         (cfg, dir)
     }
