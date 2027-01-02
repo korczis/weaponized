@@ -138,7 +138,7 @@ what it reaches is your responsibility.
 
 Lean proves models of these decisions, in [`lean/Weapon/`](../lean/Weapon): the exec mode
 (`Basic`), the scope of a scan (`Egress`), the networks a program of the arsenal gets once the excluded
-addresses are cut out (`Exclusion`), the hosts one scanner hands to the next (`Flow`), the bounds on
+addresses are cut out (`Exclusion`), which address is asked for a page (`Page`), the hosts one scanner hands to the next (`Flow`), the bounds on
 reactions (`Guard`), the origins of web pages (`Live`), the effect of a joined server's tool and the modes
 an operation needs (`Tools`), the approval of such a tool with the length of a page of tools (`Catalogue`), the cap on a correlation's score
 (`Correlation`), the difference of two scans (`Findings`), a follow that goes on after a lost

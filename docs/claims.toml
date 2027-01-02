@@ -355,6 +355,7 @@ Egress = { en = "scope gate", cs = "bráně rozsahu" }
 Evidence = { en = "shows its recipient", cs = "ukáže příjemci" }
 Images = { en = "is whole", cs = "kdy je [obraz disku" }
 Exclusion = { en = "excluded ones are cut out", cs = "po odečtení vyloučených" }
+Page = { en = "which address is asked for a page", cs = "která adresa se požádá o stránku" }
 Findings = { en = "difference of two scans", cs = "rozdílu dvou skenů" }
 Flow = { en = "hosts a flow hands on", cs = "předává flow" }
 Follow = { en = "following a scan", cs = "sledování skenu" }
@@ -380,6 +381,7 @@ Correlation = { en = "radio and network", cs = "z rádia a ze sítě" }
 Egress = { en = "scan scope", cs = "rozsahu skenu" }
 Evidence = { en = "what an export shows its recipient", cs = "co export ukáže příjemci" }
 Exclusion = { en = "left after exclusions", cs = "zbudou po vyloučení" }
+Page = { en = "which address is asked for a page", cs = "která adresa se požádá o stránku" }
 Findings = { en = "difference of two scans", cs = "rozdíl dvou skenů" }
 Flow = { en = "hosts a flow hands on", cs = "které předává flow" }
 Follow = { en = "a lost connection", cs = "po ztraceném spojení" }

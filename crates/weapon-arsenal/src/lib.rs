@@ -5,6 +5,7 @@
 //! - [`target`]: what they are pointed at;
 //! - [`gate`]: who may run what, decided by weapon-core's engagement, modes and audit log;
 //! - `git` and `media`: the reads of git and the jobs of ffmpeg, the longest entries of the catalog;
+//! - [`page`]: one request of curl, and where the name in it leads;
 //! - [`surroundings`]: what a program gets from the environment;
 //! - [`parse`]: what their output says.
 //!
@@ -14,6 +15,7 @@ pub mod catalog;
 pub mod gate;
 mod git;
 mod media;
+pub mod page;
 pub mod param;
 pub mod parse;
 pub mod surroundings;

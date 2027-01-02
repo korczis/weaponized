@@ -28,6 +28,10 @@ pub struct Engagement {
     pub exclude: Vec<String>,
     /// Ports that may be probed: `80,443,8000-8099,U:53`.
     pub ports: String,
+    /// TCP ports where a page may be asked for, each of them also in `ports`. Without it none may: that an
+    /// address may be scanned does not say that its pages may be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub http: Option<String>,
     /// Packets per second.
     pub rate: u64,
     /// The longest one run may last.
@@ -227,6 +231,7 @@ impl Engagement {
     /// Whether its ranges and ports can be read. That permits nothing: `permit` judges every action.
     pub fn readable(&self) -> Result<(), String> {
         ports(&self.ports)?;
+        self.http.as_deref().map_or(Ok(vec![]), ports)?;
         ranges(&self.targets)?;
         ranges(&self.exclude).map(|_| ())
     }
@@ -255,6 +260,27 @@ impl Engagement {
             e if e.expires <= now => Err(format!("it ended {}", e.expires)),
             _ => Ok(()),
         }
+    }
+
+    /// Whether a page may be asked for on this port at all. No address is judged here, so this is asked before a
+    /// name server learns a name, and again by [`Engagement::permit_page`].
+    pub fn may_ask(&self, port: &str, now: DateTime<Utc>) -> Result<(), String> {
+        let granted = self.http.as_deref().ok_or("the engagement does not say that pages may be asked for; when the client agrees to it, write the ports as `http`")?;
+        if !inside(&merged(ports(port)?), &merged(ports(granted)?)) {
+            return Err(format!(
+                "pages may be asked for on ports {granted}, not on {port}"
+            ));
+        }
+        if self.expires <= now {
+            return Err(self.ended());
+        }
+        Ok(())
+    }
+
+    /// Judge a request for a page: what [`Engagement::permit`] asks, and the grant for pages besides.
+    pub fn permit_page(&self, action: Action, now: DateTime<Utc>) -> Result<Permit, String> {
+        self.may_ask(&action.ports, now)?;
+        self.permit(action, now)
     }
 
     /// Judge one action. Every limit of the engagement is asked before anything is sent.
@@ -477,6 +503,54 @@ mod tests {
             .permit(action(), at("2030-01-01T23:59:01Z"))
             .unwrap_err()
             .contains("outlast"));
+    }
+
+    #[test]
+    fn a_page_needs_a_grant_of_its_own() {
+        let now = at("2030-01-01T00:00:00Z");
+        let page = |http: Option<&str>, port: &str| {
+            let granted = Engagement {
+                http: http.map(String::from),
+                ..engagement()
+            };
+            granted.readable().unwrap();
+            let asked = Action {
+                ports: port.into(),
+                ..action()
+            };
+            granted
+                .permit_page(asked, now)
+                .map(|p| p.action().ports.clone())
+        };
+        assert_eq!(page(Some("80,443"), "443").unwrap(), "443");
+        // The port may be scanned, and that says nothing of its pages.
+        assert!(engagement().permit(action(), now).is_ok());
+        assert!(page(None, "80")
+            .unwrap_err()
+            .contains("write the ports as `http`"));
+        assert!(page(Some("443"), "80").unwrap_err().contains("not on 80"));
+        assert!(page(Some("U:80"), "80").unwrap_err().contains("not on 80"));
+        // The grant for pages opens no port that the engagement leaves out.
+        assert!(page(Some("80,81"), "81")
+            .unwrap_err()
+            .contains("not all within"));
+        assert!(page(Some("80"), "http")
+            .unwrap_err()
+            .contains("is not a port"));
+        let wrong = Engagement {
+            http: Some("web".into()),
+            ..engagement()
+        };
+        assert!(wrong.readable().is_err());
+        assert!(wrong.may_ask("80", now).is_err());
+        let open = Engagement {
+            http: Some("80".into()),
+            ..engagement()
+        };
+        assert!(open
+            .may_ask("80", open.expires)
+            .unwrap_err()
+            .contains("it ended"));
     }
 
     #[test]

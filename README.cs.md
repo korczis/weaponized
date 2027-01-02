@@ -1,4 +1,4 @@
-<!-- of: 4f294cc0 -->
+<!-- of: ba935534 -->
 # weapon
 
 *[English](README.md)*
@@ -386,7 +386,8 @@ z Playwrightu. Sestavení webu si stáhne Zolu ve verzi, kterou určuje `.zola-v
   dokud není přepínač zapnutý *a* token neprázdný). Brána rozsahu skenu (`lean/Weapon/Egress.lean`) dokazuje, že se
   požadavek povolí, jen když leží v rozsahu, vejde se do rozpočtu, nevypršel a souhlasí jeho nonce, a že se ve všech
   ostatních případech odmítne. `Exclusion.lean` dokazuje, že program dostane přesně ty adresy cíle, které neobsahuje
-  žádná výjimka, a `Flow.lean`, že flow předává jen povolené hostitele a žádného dvakrát. Rozdíl dvou skenů
+  žádná výjimka, a `Flow.lean`, že flow předává jen povolené hostitele a žádného dvakrát. `Page.lean` dokazuje, že se o stránku
+  nepožádá žádná adresa, kterou zakázka nepovoluje, a bez svolení pro stránky vůbec žádná. Rozdíl dvou skenů
   (`lean/Weapon/Findings.lean`) neztratí nic z přečtených záznamů, dokud se dlouhý seznam nezkrátí, a ze serveru, který
   je vydává popořadě, vrátí čtení všechny, nebo chybu. Skóre korelace mezi vrstvami (`lean/Weapon/Correlation.lean`):
   dokázané je, že spojení podle výrobce a časového okna má strop na nízké důvěře a že ho větší časový odstup nikdy

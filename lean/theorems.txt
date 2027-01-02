@@ -162,6 +162,16 @@ Weapon.Log.what_is_written_is_whole: propext
     Weapon.Log.what_is_written_is_whole {Hash Text : Type} [DecidableEq Hash] (hash : Log.Line Hash Text → Hash) (log : List (Log.Line Hash Text)) (texts : List Text) (w : Log.whole hash log = true) : Log.whole hash (Log.write hash log texts) = true
 Weapon.Log.whole_of_append: propext
     Weapon.Log.whole_of_append {Hash Text : Type} [DecidableEq Hash] (hash : Log.Line Hash Text → Hash) (newer older : List (Log.Line Hash Text)) (w : Log.whole hash (newer ++ older) = true) : Log.whole hash older = true
+Weapon.Page.a_page_needs_its_port_as_well: propext
+    Weapon.Page.a_page_needs_its_port_as_well (g : Page.Grant) (port : Nat) (named : List Nat) (out : g.ports.contains port = false) : Page.asked g port named = none
+Weapon.Page.asked_is_one_of_them: propext
+    Weapon.Page.asked_is_one_of_them (g : Page.Grant) (port : Nat) (named : List Nat) (x : Nat) (h : Page.asked g port named = some x) : x ∈ named
+Weapon.Page.asked_was_permitted: Quot.sound, propext
+    Weapon.Page.asked_was_permitted (g : Page.Grant) (port : Nat) (named : List Nat) (x : Nat) (h : Page.asked g port named = some x) : Page.inSome g.scope x = true ∧ Page.inSome g.excluded x = false
+Weapon.Page.one_stranger_stops_it: Quot.sound, propext
+    Weapon.Page.one_stranger_stops_it (g : Page.Grant) (port : Nat) (named : List Nat) (x : Nat) (member : x ∈ named) (out : Page.inSome g.scope x = false ∨ Page.inSome g.excluded x = true) : Page.asked g port named = none
+Weapon.Page.scanning_grants_no_page: Classical.choice, Quot.sound, propext
+    Weapon.Page.scanning_grants_no_page (g : Page.Grant) (port : Nat) (named : List Nat) (none_ : g.pages = none) : Page.asked g port named = none
 Weapon.Seen.a_told_end_has_its_beginning: Classical.choice, Quot.sound, propext
     Weapon.Seen.a_told_end_has_its_beginning (whom n : Nat) (well : Bool) (log : List Seen.Line) (told : Seen.last whom well log = some n) : ∃ run newer old, log = newer ++ Seen.Line.ends run well :: old ∧ n = old.length + 1 ∧ Seen.Line.begins run whom ∈ old
 Weapon.Seen.an_end_counts_once: Classical.choice, Quot.sound, propext

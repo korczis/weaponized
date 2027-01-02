@@ -613,6 +613,16 @@ def questions : List Question := [
     answer := fun case => do
       let (scope, excluded) := (← ranges case "scope", ← ranges case "excluded")
       return toJson (decide (covers scope excluded (← ranges case "planned"))) },
+  { name := "page"
+    -- 10 to 20 may be reached without 15, on the ports 80 and 443.
+    cases :=
+      let pages : List (Option (List Nat)) := [none, some [], some [80], some [80, 443, 8080]]
+      let hosts : List (List Nat) := [[], [10], [20, 10], [9], [21], [15], [10, 21], [21, 10], [11, 15, 12]]
+      pages.flatMap fun pages => ([80, 443, 8080] : List Nat).flatMap fun port => hosts.map fun named =>
+        json% { "pages": $(pages), "port": $(port), "named": $(named) }
+    answer := fun case => do
+      let g : Page.Grant := ⟨[(10, 20)], [(15, 15)], [80, 443], ← field (Option (List Nat)) case "pages"⟩
+      return toJson (Page.asked g (← field Nat case "port") (← field (List Nat) case "named")) },
   { name := "changes"
     cases :=
       let scans : List (List Nat) := [[], [1], [1, 2], [2, 3], [0, 65535]]
